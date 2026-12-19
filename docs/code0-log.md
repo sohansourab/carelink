@@ -1,11 +1,9 @@
-# Code0 Log
+# Code0 (CodeZero) Development Log
 
-Record verified Code0-assisted tasks here. Only fill in rows after the work has been independently checked; leave unused rows marked as placeholders.
+Documented AI-assisted engineering sessions performed using the CodeZero VS Code extension on `carelink`.
 
 | # | Task | How Code0 Helped | Independent Verification | Outcome |
-|---|---|---|---|---|
-| 1 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
-| 2 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
-| 3 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
-| 4 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
-| 5 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
+|---|------|------------------|--------------------------|---------|
+| 1 | Security & edge-case review of `server/src/middleware/authorizeParent.js` | Checked `req.params.parentId` vs `req.params.id` fallback, identified ID-enumeration risk between `403 Forbidden` and `404 Not Found`, and checked `req.user.id` string-vs-ObjectId comparison safety. Suggested explicit `parentId` validation, unified `403` responses, and `isValidObjectId` checks on `userId`. | Reviewed the findings against the existing middleware and route tests in `server/tests/carelink.test.js`. | Documented as minimal hardening recommendations; existing `400`/`403` scoping behavior kept intact pending route contract alignment. |
+| 2 | Concurrency & DST audit of `PATCH /api/parents/:parentId/tasks/:taskId/complete` in `server/src/routes/tasks.js` | Inspected `tasks.js`, `Task.js`, `Parent.js`, and tests; flagged a race condition where two concurrent requests could both read `status === "pending"` and create duplicate next-day `repeatDaily` tasks, and explained the fixed UTC `DAY_MS` (24h) vs. DST wall-clock trade-off. Proposed replacing find-then-save with an atomic `Task.findOneAndUpdate({ _id, parentId, status: "pending" }, ...)`. | Cross-checked against `carelink.test.js` (sequential double-complete idempotency and `+24h` assertions). | Clear atomic-update fix identified for concurrent requests while preserving current exact-24h test semantics. |
+| 3 | Race-condition & stale-state refactor of `client/src/hooks/useParentData.js` | Audited rapid parent switching and mutation error handling. After catching issues in its initial state-based draft (stale closure risk and mutating hook-level `error` which would unmount `NotesTimeline`), refactored the hook using `useRef` guards (`dashboardRequestRef`, `completingTaskRef`, `addingNoteRef`) and deduplicated note inserts while preserving the exact return shape. | CodeZero ran `npm run build` in `client/` and `npm test` in `server/`; verified the diff kept `{ dashboard, notes, loading, error, reload, refreshDashboard, completeTask, addNote }` unchanged and left mutation errors to caller components. | Applied to `client/src/hooks/useParentData.js`; client build and server tests passed. |

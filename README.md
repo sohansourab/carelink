@@ -2,7 +2,7 @@
 
 ## Project Name & Description
 
-**CareLink** is a family care coordination dashboard for aging parents, built as a prototype for the Razorpay Fix My Itch context. Owners manage parent profiles, assign helpers, schedule medicine and doctor tasks, and share care notes. Helpers only see parents they are assigned to, can mark tasks done, and can add notes to the shared timeline.
+**CareLink** is a family care coordination dashboard for aging parents, built as a prototype.  Owners manage parent profiles, assign helpers, schedule medicine and doctor tasks, and share care notes. Helpers only see parents they are assigned to, can mark tasks done, and can add notes to the shared timeline.
 
 ## Features & Functionality
 
@@ -138,12 +138,8 @@ Screenshots and a demo recording are to be added before submission.
 
 ## AI Development Experience (Code0)
 
-Code0 was used as an AI development assistant during this project. Verified tasks are tracked in [`docs/code0-log.md`](docs/code0-log.md) with what Code0 helped with, how the result was independently verified, and the outcome. The table below is a placeholder and intentionally contains no invented Code0 results until the corresponding session entries are verified.
+I used the **CodeZero (`Code0`)** VS Code extension (connected via OpenRouter) for targeted code reviews and a focused refactor on the completed CareLink prototype. Full notes are recorded in [`docs/code0-log.md`](docs/code0-log.md):
 
-| # | Task | How Code0 Helped | Independent Verification | Outcome |
-|---|---|---|---|---|
-| 1 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
-| 2 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
-| 3 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
-| 4 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
-| 5 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
+- **Parent access guard audit (`authorizeParent.js`):** Flagged the `req.params.id` fallback, `403` vs. `404` ID-enumeration difference, and missing `isValidObjectId(userId)` check.
+- **Task completion race-condition audit (`tasks.js`):** Identified that concurrent `repeatDaily` completions can bypass the non-atomic `wasPending` check and proposed an atomic `findOneAndUpdate` gated on `status: "pending"`, plus noted the UTC 24h vs. DST trade-off.
+- **Dashboard hook refactor (`useParentData.js`):** Replaced unguarded requests with `dashboardRequestRef`, `completingTaskRef`, and `addingNoteRef` refs to drop stale parent responses and ignore double-clicks without altering the hook's return shape or breaking local form error handling.

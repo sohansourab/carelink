@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   completeTask as completeTaskRequest,
   createNote,
@@ -18,6 +18,12 @@ export function useParentData(parentId) {
   const [state, setState] = useState(EMPTY_STATE);
   const [reloadKey, setReloadKey] = useState(0);
 
+  // Latest-issued dashboard request wins; stale responses are ignored.
+  const dashboardRequestRef = useRef(0);
+  // Guards against duplicate in-flight mutations (e.g. double-clicks).
+  const completingTaskRef = useRef(false);
+  const addingNoteRef = useRef(false);
+
   useEffect(() => {
     if (!parentId) {
       setState(EMPTY_STATE);
@@ -25,11 +31,12 @@ export function useParentData(parentId) {
     }
 
     let active = true;
+    const requestId = ++dashboardRequestRef.current;
     setState({ ...EMPTY_STATE, parentId, loading: true });
 
     Promise.all([getDashboard(parentId), listNotes(parentId)])
       .then(([dashboard, notes]) => {
-        if (!active) return;
+        if (!active || dashboardRequestRef.current !== requestId) return;
         setState({
           parentId,
           dashboard,
@@ -39,7 +46,7 @@ export function useParentData(parentId) {
         });
       })
       .catch((err) => {
-        if (!active) return;
+        if (!active || dashboardRequestRef.current !== requestId) return;
         setState({
           parentId,
           dashboard: null,
@@ -63,26 +70,45 @@ export function useParentData(parentId) {
   const error = isCurrent ? state.error : "";
 
   async function refreshDashboard() {
+    const requestId = ++dashboardRequestRef.current;
     const data = await getDashboard(parentId);
-    setState((prev) =>
-      prev.parentId === parentId ? { ...prev, dashboard: data } : prev
-    );
+    // Ignore this response if a newer dashboard request has been issued.
+    if (dashboardRequestRef.current === requestId) {
+      setState((prev) =>
+        prev.parentId === parentId ? { ...prev, dashboard: data } : prev
+      );
+    }
     return data;
   }
 
   async function completeTask(taskId, note) {
-    await completeTaskRequest(parentId, taskId, note);
-    await refreshDashboard();
+    // Ignore while another completion is still in flight.
+    if (completingTaskRef.current) return;
+    completingTaskRef.current = true;
+    try {
+      await completeTaskRequest(parentId, taskId, note);
+      await refreshDashboard();
+    } finally {
+      completingTaskRef.current = false;
+    }
   }
 
   async function addNote(body) {
-    const note = await createNote(parentId, body);
-    setState((prev) =>
-      prev.parentId === parentId
-        ? { ...prev, notes: [note, ...prev.notes] }
-        : prev
-    );
-    return note;
+    // Ignore while another note submission is still in flight.
+    if (addingNoteRef.current) return;
+    addingNoteRef.current = true;
+    try {
+      const note = await createNote(parentId, body);
+      setState((prev) =>
+        prev.parentId === parentId &&
+        !prev.notes.some((existing) => existing._id === note._id)
+          ? { ...prev, notes: [note, ...prev.notes] }
+          : prev
+      );
+      return note;
+    } finally {
+      addingNoteRef.current = false;
+    }
   }
 
   return {
