@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { getMe, TOKEN_KEY, USER_KEY } from "./api/client";
 import AuthPage from "./pages/AuthPage";
 import HelperDashboard from "./pages/HelperDashboard";
+import LandingPage from "./pages/LandingPage";
 import OwnerDashboard from "./pages/OwnerDashboard";
 
 export default function App() {
@@ -80,7 +81,7 @@ export default function App() {
                 <HelperDashboard user={user} onLogout={handleLogout} />
               )
             ) : (
-              <Navigate to="/login" replace />
+              <LandingPage />
             )
           }
         />
