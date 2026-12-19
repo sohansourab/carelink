@@ -1,17 +1,11 @@
 # Code0 Log
 
-## Task
+Record verified Code0-assisted tasks here. Only fill in rows after the work has been independently checked; leave unused rows marked as placeholders.
 
-<!-- What was asked for? -->
-
-## What Code0 Proposed
-
-<!-- Summary of the approach and files changed. -->
-
-## Verification
-
-<!-- Commands run and their results. -->
-
-## Outcome
-
-<!-- What worked, what didn't, and any follow-ups. -->
+| # | Task | How Code0 Helped | Independent Verification | Outcome |
+|---|---|---|---|---|
+| 1 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
+| 2 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
+| 3 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
+| 4 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
+| 5 | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] | [To be filled after Code0 session] |
