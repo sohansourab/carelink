@@ -26,7 +26,7 @@ Owners manage parent profiles, assign helpers, schedule medicine and doctor task
 
 | Resource | Link |
 | :--- | :--- |
-| **Frontend** | [carelink-1-3rgk.onrender.com/login](https://carelink-1-3rgk.onrender.com/login) |
+| **Frontend** | [carelink-1-3rgk.onrender.com](https://carelink-1-3rgk.onrender.com/login) |
 | **Backend API** | [carelink-7q14.onrender.com](https://carelink-7q14.onrender.com) |
 | **Health Check** | [carelink-7q14.onrender.com/api/health](https://carelink-7q14.onrender.com/api/health) |
 
