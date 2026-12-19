@@ -11,7 +11,7 @@ Owners manage parent profiles, assign helpers, schedule medicine and doctor task
 ![Database](https://img.shields.io/badge/Database-MongoDB-47A248)
 ![Testing](https://img.shields.io/badge/Testing-Vitest%20%2B%20Supertest-6E9F18)
 
-[Live Demo](https://carelink-1-3rgk.onrender.com/login) ·
+[Live Demo](https://carelink-1-3rgk.onrender.com) ·
 [API Health](https://carelink-7q14.onrender.com/api/health) ·
 [Features](#features) ·
 [Setup](#setup--installation) ·
