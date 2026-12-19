@@ -1,7 +1,19 @@
 .landing {
   min-height: 100vh;
-  background: var(--bg);
-  color: var(--text);
+  color: #0f172a;
+  /* Soft light fallback gradient plus artwork, scaling without distortion */
+  background-color: #f8fafc;
+  background-image:
+    linear-gradient(
+      180deg,
+      rgba(248, 250, 252, 0.78) 0%,
+      rgba(248, 250, 252, 0.5) 40%,
+      rgba(248, 250, 252, 0.94) 100%
+    ),
+    url("/landing-bg.png");
+  background-repeat: no-repeat;
+  background-position: center top;
+  background-size: cover;
 }
 
 .landing-container {
@@ -86,9 +98,12 @@
 
 .landing-hero {
   padding: 3.5rem 0 3rem;
-  background:
-    radial-gradient(circle at 85% 15%, #dbeafe 0, transparent 40%),
-    radial-gradient(circle at 5% 90%, #eff6ff 0, transparent 35%);
+  /* Subtle overlay keeps hero copy readable over the artwork */
+  background: linear-gradient(
+    180deg,
+    rgba(248, 250, 252, 0.35) 0%,
+    rgba(248, 250, 252, 0.72) 100%
+  );
 }
 
 .landing-hero-grid {
@@ -118,6 +133,7 @@
 
 .landing-hero-title {
   margin: 0;
+  color: #0f172a;
   font-size: clamp(2rem, 4vw, 2.75rem);
   line-height: 1.1;
   letter-spacing: -0.025em;
@@ -125,7 +141,7 @@
 
 .landing-hero-subtitle {
   margin: 1rem 0 0;
-  color: var(--text-muted);
+  color: #475569;
   font-size: 1.02rem;
   max-width: 34rem;
 }
@@ -144,7 +160,7 @@
   margin: 1.4rem 0 0;
   padding: 0;
   list-style: none;
-  color: var(--text-muted);
+  color: #475569;
   font-size: 0.86rem;
 }
 
@@ -162,12 +178,17 @@
 
 /* Dashboard preview */
 
-.landing-preview {
+.landing-preview,
+.hero-preview {
   padding: 1.15rem;
-  border: 1px solid var(--border);
+  border: 1px solid rgba(226, 232, 240, 0.9);
   border-radius: 16px;
-  background: var(--surface);
-  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.1);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow:
+    0 20px 45px rgba(15, 23, 42, 0.14),
+    0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 .landing-preview-header {
@@ -317,7 +338,9 @@
 }
 
 .landing-section-alt {
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
@@ -551,6 +574,11 @@
 @media (max-width: 720px) {
   .landing-hero {
     padding: 2.25rem 0 2rem;
+    background: linear-gradient(
+      180deg,
+      rgba(248, 250, 252, 0.8) 0%,
+      rgba(248, 250, 252, 0.92) 100%
+    );
   }
 
   .landing-section {
