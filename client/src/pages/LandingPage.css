@@ -6,9 +6,9 @@
   background-image:
     linear-gradient(
       180deg,
-      rgba(248, 250, 252, 0.78) 0%,
-      rgba(248, 250, 252, 0.5) 40%,
-      rgba(248, 250, 252, 0.94) 100%
+      rgba(248, 250, 252, 0.12) 0%,
+      rgba(248, 250, 252, 0.08) 50%,
+      rgba(248, 250, 252, 0.45) 100%
     ),
     url("/landing-bg.png");
   background-repeat: no-repeat;
@@ -98,12 +98,6 @@
 
 .landing-hero {
   padding: 3.5rem 0 3rem;
-  /* Subtle overlay keeps hero copy readable over the artwork */
-  background: linear-gradient(
-    180deg,
-    rgba(248, 250, 252, 0.35) 0%,
-    rgba(248, 250, 252, 0.72) 100%
-  );
 }
 
 .landing-hero-grid {
@@ -572,13 +566,19 @@
 }
 
 @media (max-width: 720px) {
+  .landing {
+    background-image:
+      linear-gradient(
+        180deg,
+        rgba(248, 250, 252, 0.45) 0%,
+        rgba(248, 250, 252, 0.25) 50%,
+        rgba(248, 250, 252, 0.6) 100%
+      ),
+      url("/landing-bg.png");
+  }
+
   .landing-hero {
     padding: 2.25rem 0 2rem;
-    background: linear-gradient(
-      180deg,
-      rgba(248, 250, 252, 0.8) 0%,
-      rgba(248, 250, 252, 0.92) 100%
-    );
   }
 
   .landing-section {
