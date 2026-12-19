@@ -1,0 +1,158 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { login, register, TOKEN_KEY, USER_KEY } from "../api/client";
+
+export default function AuthPage({ onAuth, initialError = "" }) {
+  const navigate = useNavigate();
+  const [mode, setMode] = useState("login");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState("owner");
+  const [error, setError] = useState(initialError);
+  const [submitting, setSubmitting] = useState(false);
+
+  function switchMode(nextMode) {
+    setMode(nextMode);
+    setError("");
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError("");
+
+    if (mode === "register" && !name.trim()) {
+      setError("Name is required.");
+      return;
+    }
+
+    if (mode === "register" && password.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
+
+    if (!email.trim() || !password) {
+      setError("Email and password are required.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const data =
+        mode === "register"
+          ? await register({ name: name.trim(), email: email.trim(), password, role })
+          : await login({ email: email.trim(), password });
+
+      localStorage.setItem(TOKEN_KEY, data.token);
+      localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+      onAuth(data.user);
+      navigate("/", { replace: true });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="auth-page">
+      <div className="card auth-card">
+        <div className="auth-brand">
+          <h1>CareLink</h1>
+          <p className="muted">Simple care coordination for families and helpers.</p>
+        </div>
+
+        <div className="auth-tabs" role="tablist" aria-label="Account access">
+          <button
+            type="button"
+            className={mode === "login" ? "auth-tab active" : "auth-tab"}
+            onClick={() => switchMode("login")}
+            aria-pressed={mode === "login"}
+          >
+            Login
+          </button>
+          <button
+            type="button"
+            className={mode === "register" ? "auth-tab active" : "auth-tab"}
+            onClick={() => switchMode("register")}
+            aria-pressed={mode === "register"}
+          >
+            Register
+          </button>
+        </div>
+
+        <form className="auth-form" onSubmit={handleSubmit}>
+          {mode === "register" && (
+            <label className="field" htmlFor="auth-name">
+              Name
+              <input
+                id="auth-name"
+                type="text"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                disabled={submitting}
+                required
+              />
+            </label>
+          )}
+
+          <label className="field" htmlFor="auth-email">
+            Email
+            <input
+              id="auth-email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              disabled={submitting}
+              required
+            />
+          </label>
+
+          <label className="field" htmlFor="auth-password">
+            Password
+            <input
+              id="auth-password"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              minLength={mode === "register" ? 6 : undefined}
+              disabled={submitting}
+              required
+            />
+          </label>
+
+          {mode === "register" && (
+            <label className="field" htmlFor="auth-role">
+              Role
+              <select
+                id="auth-role"
+                value={role}
+                onChange={(event) => setRole(event.target.value)}
+                disabled={submitting}
+              >
+                <option value="owner">Owner</option>
+                <option value="helper">Helper</option>
+              </select>
+            </label>
+          )}
+
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+
+          <button type="submit" className="btn btn-block" disabled={submitting}>
+            {submitting
+              ? mode === "register"
+                ? "Creating account..."
+                : "Logging in..."
+              : mode === "register"
+                ? "Create account"
+                : "Login"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

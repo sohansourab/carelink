@@ -1,0 +1,117 @@
+import express from "express";
+import mongoose from "mongoose";
+import { z } from "zod";
+import Task from "../models/Task.js";
+import { validate } from "../middleware/validate.js";
+import { requireAuth } from "../middleware/auth.js";
+import { authorizeParent, requireOwner } from "../middleware/authorizeParent.js";
+
+const router = express.Router();
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const createTaskSchema = z.object({
+  title: z.string().trim().min(1),
+  type: z.enum(["medicine", "doctor"]),
+  dueAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
+  repeatDaily: z.boolean().optional(),
+});
+
+const completeTaskSchema = z.object({
+  note: z.string().optional(),
+});
+
+router.use(requireAuth);
+
+router.post(
+  "/:parentId/tasks",
+  authorizeParent,
+  requireOwner,
+  validate(createTaskSchema),
+  async (req, res) => {
+    const { title, type, dueAt, repeatDaily } = req.body;
+
+    const task = await Task.create({
+      parentId: req.parent._id,
+      title,
+      type,
+      dueAt,
+      repeatDaily: repeatDaily ?? false,
+      status: "pending",
+    });
+
+    res.status(201).json(task);
+  }
+);
+
+router.get("/:parentId/dashboard", authorizeParent, async (req, res) => {
+  const tasks = await Task.find({ parentId: req.parent._id }).sort({ dueAt: 1 });
+  const now = new Date();
+
+  const buckets = { upcoming: [], completed: [], missed: [] };
+
+  for (const task of tasks) {
+    if (task.status === "completed") {
+      buckets.completed.push(task);
+    } else if (task.dueAt < now) {
+      buckets.missed.push(task);
+    } else {
+      buckets.upcoming.push(task);
+    }
+  }
+
+  res.json({
+    parent: req.parent,
+    counts: {
+      upcoming: buckets.upcoming.length,
+      completed: buckets.completed.length,
+      missed: buckets.missed.length,
+    },
+    tasks: buckets,
+  });
+});
+
+router.patch(
+  "/:parentId/tasks/:taskId/complete",
+  authorizeParent,
+  validate(completeTaskSchema),
+  async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.taskId)) {
+      return res.status(400).json({ error: "Invalid task id" });
+    }
+
+    const task = await Task.findOne({
+      _id: req.params.taskId,
+      parentId: req.parent._id,
+    });
+
+    if (!task) {
+      return res.status(404).json({ error: "Task not found" });
+    }
+
+    const wasPending = task.status === "pending";
+
+    task.status = "completed";
+    task.completedAt = new Date();
+    task.completedBy = req.user.id;
+    task.completionNote = req.body.note?.trim() || "";
+    await task.save();
+
+    let nextTask = null;
+
+    if (wasPending && task.repeatDaily) {
+      nextTask = await Task.create({
+        parentId: task.parentId,
+        title: task.title,
+        type: task.type,
+        dueAt: new Date(task.dueAt.getTime() + DAY_MS),
+        status: "pending",
+        repeatDaily: true,
+      });
+    }
+
+    res.json({ task, nextTask });
+  }
+);
+
+export default router;

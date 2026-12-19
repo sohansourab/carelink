@@ -1,0 +1,437 @@
+import { useEffect, useState } from "react";
+import { assignHelper, createTask, listParents } from "../api/client";
+import DashboardHeader from "../components/DashboardHeader";
+import NotesTimeline from "../components/NotesTimeline";
+import ParentForm from "../components/ParentForm";
+import TaskBuckets from "../components/TaskBuckets";
+import { useParentData } from "../hooks/useParentData";
+
+export default function OwnerDashboard({ user, onLogout }) {
+  const [parents, setParents] = useState([]);
+  const [parentsLoading, setParentsLoading] = useState(true);
+  const [parentsError, setParentsError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [selectedId, setSelectedId] = useState("");
+  const [showParentForm, setShowParentForm] = useState(false);
+
+  const [helperEmail, setHelperEmail] = useState("");
+  const [assigning, setAssigning] = useState(false);
+  const [assignError, setAssignError] = useState("");
+  const [assignMessage, setAssignMessage] = useState("");
+
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskType, setTaskType] = useState("medicine");
+  const [taskDueAt, setTaskDueAt] = useState("");
+  const [taskRepeatDaily, setTaskRepeatDaily] = useState(false);
+  const [creatingTask, setCreatingTask] = useState(false);
+  const [taskError, setTaskError] = useState("");
+  const [taskMessage, setTaskMessage] = useState("");
+
+  const selectedParent = parents.find((parent) => parent._id === selectedId) || null;
+  const {
+    dashboard,
+    notes,
+    loading,
+    error,
+    reload,
+    refreshDashboard,
+    completeTask,
+    addNote,
+  } = useParentData(selectedId);
+
+  useEffect(() => {
+    let active = true;
+    setParentsLoading(true);
+    setParentsError("");
+
+    listParents()
+      .then((data) => {
+        if (!active) return;
+        setParents(data);
+        setSelectedId((current) =>
+          data.some((parent) => parent._id === current)
+            ? current
+            : data[0]?._id || ""
+        );
+      })
+      .catch((err) => {
+        if (active) setParentsError(err.message);
+      })
+      .finally(() => {
+        if (active) setParentsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
+
+  useEffect(() => {
+    setHelperEmail("");
+    setAssignError("");
+    setAssignMessage("");
+    setTaskTitle("");
+    setTaskType("medicine");
+    setTaskDueAt("");
+    setTaskRepeatDaily(false);
+    setTaskError("");
+    setTaskMessage("");
+  }, [selectedId]);
+
+  async function refreshParents(preferredId) {
+    const data = await listParents();
+    setParents(data);
+    setSelectedId((current) => {
+      const wanted = preferredId || current;
+      return data.some((parent) => parent._id === wanted)
+        ? wanted
+        : data[0]?._id || "";
+    });
+    return data;
+  }
+
+  async function handleParentCreated(parent) {
+    setParentsError("");
+    setShowParentForm(false);
+    try {
+      await refreshParents(parent._id);
+    } catch (err) {
+      setParentsError(err.message);
+    }
+  }
+
+  async function handleAssignHelper(event) {
+    event.preventDefault();
+    setAssignError("");
+    setAssignMessage("");
+
+    const email = helperEmail.trim();
+    if (!email) {
+      setAssignError("Helper email is required.");
+      return;
+    }
+
+    setAssigning(true);
+    try {
+      await assignHelper(selectedId, email);
+      await refreshParents(selectedId);
+      setHelperEmail("");
+      setAssignMessage("Helper assigned.");
+    } catch (err) {
+      setAssignError(err.message);
+    } finally {
+      setAssigning(false);
+    }
+  }
+
+  async function handleCreateTask(event) {
+    event.preventDefault();
+    setTaskError("");
+    setTaskMessage("");
+
+    if (!taskTitle.trim()) {
+      setTaskError("Task title is required.");
+      return;
+    }
+
+    if (!taskDueAt) {
+      setTaskError("Due date and time is required.");
+      return;
+    }
+
+    const due = new Date(taskDueAt);
+    if (Number.isNaN(due.getTime())) {
+      setTaskError("Please enter a valid due date and time.");
+      return;
+    }
+
+    setCreatingTask(true);
+    try {
+      await createTask(selectedId, {
+        title: taskTitle.trim(),
+        type: taskType,
+        dueAt: due.toISOString(),
+        repeatDaily: taskRepeatDaily,
+      });
+      await refreshDashboard();
+      setTaskTitle("");
+      setTaskDueAt("");
+      setTaskRepeatDaily(false);
+      setTaskMessage("Task added.");
+    } catch (err) {
+      setTaskError(err.message);
+    } finally {
+      setCreatingTask(false);
+    }
+  }
+
+  return (
+    <div className="app-shell">
+      <DashboardHeader user={user} onLogout={onLogout} />
+
+      <div className="dashboard">
+        <div className="dashboard-body">
+          <aside className="card sidebar">
+            <div className="sidebar-header">
+              <h2>Parents</h2>
+              <button
+                type="button"
+                className="btn btn-small btn-secondary"
+                onClick={() => setShowParentForm((visible) => !visible)}
+              >
+                {showParentForm ? "Close form" : "Add parent"}
+              </button>
+            </div>
+
+            {showParentForm && (
+              <ParentForm
+                onCreated={handleParentCreated}
+                onCancel={() => setShowParentForm(false)}
+              />
+            )}
+
+            {parentsError && (
+              <>
+                <p className="error" role="alert">
+                  {parentsError}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-small btn-secondary"
+                  onClick={() => setReloadKey((key) => key + 1)}
+                >
+                  Retry
+                </button>
+              </>
+            )}
+
+            {parentsLoading ? (
+              <p className="muted">Loading parents...</p>
+            ) : parents.length === 0 ? (
+              <p className="muted small">
+                No parents yet. Add a parent to get started.
+              </p>
+            ) : (
+              <ul className="parent-list">
+                {parents.map((parent) => (
+                  <li key={parent._id}>
+                    <button
+                      type="button"
+                      className={`parent-option ${
+                        parent._id === selectedId ? "selected" : ""
+                      }`}
+                      onClick={() => setSelectedId(parent._id)}
+                    >
+                      {parent.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </aside>
+
+          <main className="dashboard-main">
+            {parentsLoading ? (
+              <div className="card">
+                <p className="muted">Loading parent details...</p>
+              </div>
+            ) : !selectedParent ? (
+              <div className="card empty-state">
+                <h2>No parent selected</h2>
+                <p className="muted">
+                  Use the Add parent button to create a care profile and start
+                  adding tasks and notes.
+                </p>
+              </div>
+            ) : (
+              <>
+                <section className="card parent-heading">
+                  <div>
+                    <h2>{selectedParent.name}</h2>
+                    {selectedParent.age != null && (
+                      <p className="muted small">Age {selectedParent.age}</p>
+                    )}
+                  </div>
+                </section>
+
+                <div className="info-grid">
+                  <section className="card">
+                    <h3>Emergency contacts</h3>
+                    {selectedParent.emergencyContacts?.length ? (
+                      <ul className="simple-list">
+                        {selectedParent.emergencyContacts.map((contact, index) => (
+                          <li key={`${contact.name}-${contact.phone}-${index}`}>
+                            <strong>{contact.name}</strong>
+                            <span className="muted"> ({contact.relation})</span> —{" "}
+                            {contact.phone}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="muted small">No emergency contacts added.</p>
+                    )}
+                  </section>
+
+                  <section className="card">
+                    <h3>Assigned helpers</h3>
+                    {selectedParent.helperIds?.length ? (
+                      <ul className="simple-list helper-list">
+                        {selectedParent.helperIds.map((helper) => (
+                          <li key={helper._id}>
+                            <strong>{helper.name}</strong>{" "}
+                            <span className="muted">{helper.email}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="muted small">No helpers assigned yet.</p>
+                    )}
+
+                    <form className="assign-form" onSubmit={handleAssignHelper}>
+                      <label className="field" htmlFor="helper-email">
+                        Assign helper by email
+                        <input
+                          id="helper-email"
+                          type="email"
+                          value={helperEmail}
+                          onChange={(event) => setHelperEmail(event.target.value)}
+                          placeholder="helper@example.com"
+                          disabled={assigning}
+                          required
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        className="btn btn-small"
+                        disabled={assigning}
+                      >
+                        {assigning ? "Assigning..." : "Assign helper"}
+                      </button>
+                    </form>
+
+                    {assignError && (
+                      <p className="error" role="alert">
+                        {assignError}
+                      </p>
+                    )}
+                    {assignMessage && (
+                      <p className="success" role="status">
+                        {assignMessage}
+                      </p>
+                    )}
+                  </section>
+                </div>
+
+                <section className="card">
+                  <h3>Add task</h3>
+                  <form className="task-form" onSubmit={handleCreateTask}>
+                    <div className="form-grid">
+                      <label className="field" htmlFor="task-title">
+                        Title
+                        <input
+                          id="task-title"
+                          type="text"
+                          value={taskTitle}
+                          onChange={(event) => setTaskTitle(event.target.value)}
+                          disabled={creatingTask}
+                          required
+                        />
+                      </label>
+
+                      <label className="field" htmlFor="task-type">
+                        Type
+                        <select
+                          id="task-type"
+                          value={taskType}
+                          onChange={(event) => setTaskType(event.target.value)}
+                          disabled={creatingTask}
+                        >
+                          <option value="medicine">Medicine</option>
+                          <option value="doctor">Doctor</option>
+                        </select>
+                      </label>
+
+                      <label className="field" htmlFor="task-due">
+                        Due date &amp; time
+                        <input
+                          id="task-due"
+                          type="datetime-local"
+                          value={taskDueAt}
+                          onChange={(event) => setTaskDueAt(event.target.value)}
+                          disabled={creatingTask}
+                          required
+                        />
+                      </label>
+                    </div>
+
+                    <div className="task-form-footer">
+                      <label className="checkbox-field" htmlFor="task-repeat">
+                        <input
+                          id="task-repeat"
+                          type="checkbox"
+                          checked={taskRepeatDaily}
+                          onChange={(event) =>
+                            setTaskRepeatDaily(event.target.checked)
+                          }
+                          disabled={creatingTask}
+                        />
+                        Repeat daily
+                      </label>
+
+                      <button type="submit" className="btn" disabled={creatingTask}>
+                        {creatingTask ? "Adding..." : "Add task"}
+                      </button>
+                    </div>
+                  </form>
+
+                  {taskError && (
+                    <p className="error" role="alert">
+                      {taskError}
+                    </p>
+                  )}
+                  {taskMessage && (
+                    <p className="success" role="status">
+                      {taskMessage}
+                    </p>
+                  )}
+                </section>
+
+                {loading && (
+                  <div className="card">
+                    <p className="muted">Loading tasks and notes...</p>
+                  </div>
+                )}
+
+                {error && !loading && (
+                  <div className="card">
+                    <p className="error" role="alert">
+                      {error}
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-secondary"
+                      onClick={reload}
+                    >
+                      Try again
+                    </button>
+                  </div>
+                )}
+
+                {!loading && !error && dashboard && (
+                  <>
+                    <TaskBuckets
+                      counts={dashboard.counts}
+                      tasks={dashboard.tasks}
+                      onComplete={completeTask}
+                    />
+                    <NotesTimeline notes={notes} onCreate={addNote} />
+                  </>
+                )}
+              </>
+            )}
+          </main>
+        </div>
+      </div>
+    </div>
+  );
+}

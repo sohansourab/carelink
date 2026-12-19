@@ -1,0 +1,447 @@
+import { beforeAll, afterAll, afterEach, describe, it, expect } from "vitest";
+import request from "supertest";
+import mongoose from "mongoose";
+import { MongoMemoryServer } from "mongodb-memory-server";
+import app from "../src/app.js";
+import User from "../src/models/User.js";
+import Parent from "../src/models/Parent.js";
+import Task from "../src/models/Task.js";
+import CareNote from "../src/models/CareNote.js";
+
+let mongoServer;
+
+beforeAll(async () => {
+  process.env.JWT_SECRET = "test-secret";
+  // Use a test database from the env if provided; otherwise run in memory.
+  const uri = process.env.TEST_MONGO_URI || process.env.MONGO_URI;
+
+  if (uri) {
+    await mongoose.connect(uri);
+  } else {
+    mongoServer = await MongoMemoryServer.create();
+    await mongoose.connect(mongoServer.getUri());
+  }
+});
+
+afterEach(async () => {
+  await Promise.all([
+    User.deleteMany({}),
+    Parent.deleteMany({}),
+    Task.deleteMany({}),
+    CareNote.deleteMany({}),
+  ]);
+});
+
+afterAll(async () => {
+  await mongoose.disconnect();
+  if (mongoServer) await mongoServer.stop();
+});
+
+const ownerData = { name: "Owner", email: "owner@example.com", password: "secret123", role: "owner" };
+const helperData = { name: "Helper", email: "helper@example.com", password: "secret123", role: "helper" };
+const outsiderData = { name: "Outsider", email: "outsider@example.com", password: "secret123", role: "helper" };
+
+const auth = (token) => ({ Authorization: `Bearer ${token}` });
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+async function register(user) {
+  const res = await request(app).post("/api/auth/register").send(user);
+  expect(res.status).toBe(201);
+  return { token: res.body.token, user: res.body.user };
+}
+
+async function setup() {
+  const owner = await register(ownerData);
+  const helper = await register(helperData);
+  const outsider = await register(outsiderData);
+  return { owner, helper, outsider };
+}
+
+async function createParentFor(token, overrides = {}) {
+  const res = await request(app)
+    .post("/api/parents")
+    .set(auth(token))
+    .send({
+      name: "Margaret",
+      age: 78,
+      emergencyContacts: [{ name: "Jane Doe", phone: "555-0100", relation: "Daughter" }],
+      ...overrides,
+    });
+  expect(res.status).toBe(201);
+  return res.body;
+}
+
+async function assignHelper(ownerToken, parentId, email) {
+  const res = await request(app)
+    .post(`/api/parents/${parentId}/helpers`)
+    .set(auth(ownerToken))
+    .send({ email });
+  expect(res.status).toBe(200);
+  return res.body;
+}
+
+function createTask(token, parentId, data) {
+  return request(app)
+    .post(`/api/parents/${parentId}/tasks`)
+    .set(auth(token))
+    .send(data);
+}
+
+describe("Parents and helpers", () => {
+  it("lets an owner create a parent and assign a helper by email", async () => {
+    const { owner, helper } = await setup();
+
+    const created = await request(app).post("/api/parents").set(auth(owner.token)).send({
+      name: "Margaret",
+      age: 78,
+      emergencyContacts: [{ name: "Jane Doe", phone: "555-0100", relation: "Daughter" }],
+    });
+
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      name: "Margaret",
+      age: 78,
+      ownerId: owner.user.id,
+      helperIds: [],
+    });
+    expect(created.body.emergencyContacts).toEqual([
+      { name: "Jane Doe", phone: "555-0100", relation: "Daughter" },
+    ]);
+
+    const assigned = await assignHelper(owner.token, created.body._id, "HELPER@Example.com");
+    expect(assigned.helperIds).toEqual([helper.user.id]);
+
+    const reassigned = await assignHelper(owner.token, created.body._id, helper.user.email);
+    expect(reassigned.helperIds).toHaveLength(1);
+
+    const detail = await request(app)
+      .get(`/api/parents/${created.body._id}`)
+      .set(auth(owner.token));
+
+    expect(detail.status).toBe(200);
+    expect(detail.body.ownerId).toEqual({
+      _id: owner.user.id,
+      name: owner.user.name,
+      email: owner.user.email,
+      role: "owner",
+    });
+    expect(detail.body.helperIds).toEqual([
+      { _id: helper.user.id, name: helper.user.name, email: helper.user.email, role: "helper" },
+    ]);
+
+    const nonHelper = await request(app)
+      .post(`/api/parents/${created.body._id}/helpers`)
+      .set(auth(owner.token))
+      .send({ email: owner.user.email });
+
+    expect(nonHelper.status).toBe(404);
+  });
+
+  it("limits helper visibility to assigned parents and returns 403 for unassigned users", async () => {
+    const { owner, helper, outsider } = await setup();
+    const assignedParent = await createParentFor(owner.token, { name: "Assigned Parent" });
+    const hiddenParent = await createParentFor(owner.token, { name: "Hidden Parent" });
+
+    await assignHelper(owner.token, assignedParent._id, helper.user.email);
+
+    const helperList = await request(app).get("/api/parents").set(auth(helper.token));
+    expect(helperList.status).toBe(200);
+    expect(helperList.body).toHaveLength(1);
+    expect(helperList.body[0]._id).toBe(assignedParent._id);
+    expect(helperList.body[0].ownerId.email).toBe(owner.user.email);
+    expect(helperList.body[0].helperIds[0].email).toBe(helper.user.email);
+
+    const ownerList = await request(app).get("/api/parents").set(auth(owner.token));
+    expect(ownerList.body).toHaveLength(2);
+
+    const helperDetail = await request(app)
+      .get(`/api/parents/${assignedParent._id}`)
+      .set(auth(helper.token));
+    expect(helperDetail.status).toBe(200);
+
+    const helperDashboard = await request(app)
+      .get(`/api/parents/${assignedParent._id}/dashboard`)
+      .set(auth(helper.token));
+    expect(helperDashboard.status).toBe(200);
+
+    const helperNotes = await request(app)
+      .get(`/api/parents/${assignedParent._id}/notes`)
+      .set(auth(helper.token));
+    expect(helperNotes.status).toBe(200);
+
+    const hiddenDetail = await request(app)
+      .get(`/api/parents/${hiddenParent._id}`)
+      .set(auth(helper.token));
+    expect(hiddenDetail.status).toBe(403);
+
+    const outsiderList = await request(app).get("/api/parents").set(auth(outsider.token));
+    expect(outsiderList.body).toEqual([]);
+
+    const outsiderDetail = await request(app)
+      .get(`/api/parents/${assignedParent._id}`)
+      .set(auth(outsider.token));
+    expect(outsiderDetail.status).toBe(403);
+
+    const outsiderDashboard = await request(app)
+      .get(`/api/parents/${assignedParent._id}/dashboard`)
+      .set(auth(outsider.token));
+    expect(outsiderDashboard.status).toBe(403);
+
+    const outsiderNotes = await request(app)
+      .get(`/api/parents/${assignedParent._id}/notes`)
+      .set(auth(outsider.token));
+    expect(outsiderNotes.status).toBe(403);
+
+    const outsiderNewNote = await request(app)
+      .post(`/api/parents/${assignedParent._id}/notes`)
+      .set(auth(outsider.token))
+      .send({ body: "Should not be saved" });
+    expect(outsiderNewNote.status).toBe(403);
+  });
+});
+
+describe("Tasks and dashboard", () => {
+  it("lets an owner create upcoming, missed, and repeating tasks", async () => {
+    const { owner } = await setup();
+    const parent = await createParentFor(owner.token);
+    const future = new Date(Date.now() + 2 * HOUR).toISOString();
+    const past = new Date(Date.now() - 2 * HOUR).toISOString();
+
+    const upcoming = await createTask(owner.token, parent._id, {
+      title: "Doctor visit",
+      type: "doctor",
+      dueAt: future,
+    });
+    expect(upcoming.status).toBe(201);
+    expect(upcoming.body).toMatchObject({
+      parentId: parent._id,
+      title: "Doctor visit",
+      type: "doctor",
+      status: "pending",
+      repeatDaily: false,
+    });
+    expect(upcoming.body.dueAt).toBe(future);
+
+    const missed = await createTask(owner.token, parent._id, {
+      title: "Missed medicine",
+      type: "medicine",
+      dueAt: past,
+    });
+    expect(missed.status).toBe(201);
+    expect(missed.body.status).toBe("pending");
+
+    const repeating = await createTask(owner.token, parent._id, {
+      title: "Daily medicine",
+      type: "medicine",
+      dueAt: future,
+      repeatDaily: true,
+    });
+    expect(repeating.status).toBe(201);
+    expect(repeating.body.repeatDaily).toBe(true);
+    expect(repeating.body.status).toBe("pending");
+  });
+
+  it("buckets dashboard tasks into upcoming, missed, and completed sorted by dueAt", async () => {
+    const { owner } = await setup();
+    const parent = await createParentFor(owner.token);
+    const now = Date.now();
+
+    const inputs = [
+      { title: "Upcoming later", type: "doctor", dueAt: new Date(now + 4 * HOUR).toISOString() },
+      { title: "Missed older", type: "medicine", dueAt: new Date(now - 3 * HOUR).toISOString() },
+      { title: "Done task", type: "doctor", dueAt: new Date(now + 2 * HOUR).toISOString() },
+      { title: "Upcoming soon", type: "medicine", dueAt: new Date(now + 1 * HOUR).toISOString() },
+      { title: "Missed recent", type: "medicine", dueAt: new Date(now - 1 * HOUR).toISOString() },
+    ];
+
+    const tasks = [];
+    for (const input of inputs) {
+      const res = await createTask(owner.token, parent._id, input);
+      expect(res.status).toBe(201);
+      tasks.push(res.body);
+    }
+
+    const doneTask = tasks.find((task) => task.title === "Done task");
+    const completed = await request(app)
+      .patch(`/api/parents/${parent._id}/tasks/${doneTask._id}/complete`)
+      .set(auth(owner.token))
+      .send({ note: "All done" });
+
+    expect(completed.status).toBe(200);
+    expect(completed.body.task.status).toBe("completed");
+    expect(completed.body.nextTask).toBeNull();
+
+    const res = await request(app)
+      .get(`/api/parents/${parent._id}/dashboard`)
+      .set(auth(owner.token));
+
+    expect(res.status).toBe(200);
+    expect(res.body.parent._id).toBe(parent._id);
+    expect(res.body.counts).toEqual({ upcoming: 2, completed: 1, missed: 2 });
+    expect(res.body.tasks.upcoming.map((task) => task.title)).toEqual([
+      "Upcoming soon",
+      "Upcoming later",
+    ]);
+    expect(res.body.tasks.completed.map((task) => task.title)).toEqual(["Done task"]);
+    expect(res.body.tasks.missed.map((task) => task.title)).toEqual([
+      "Missed older",
+      "Missed recent",
+    ]);
+  });
+
+  it("completes a repeating task once and creates exactly one next-day copy", async () => {
+    const { owner, helper } = await setup();
+    const parent = await createParentFor(owner.token);
+    await assignHelper(owner.token, parent._id, helper.user.email);
+
+    const createRes = await createTask(owner.token, parent._id, {
+      title: "Blood pressure medicine",
+      type: "medicine",
+      dueAt: new Date(Date.now() + HOUR).toISOString(),
+      repeatDaily: true,
+    });
+    const task = createRes.body;
+
+    const completeUrl = `/api/parents/${parent._id}/tasks/${task._id}/complete`;
+
+    const first = await request(app)
+      .patch(completeUrl)
+      .set(auth(helper.token))
+      .send({ note: "  Given with water  " });
+
+    expect(first.status).toBe(200);
+    expect(first.body.task.status).toBe("completed");
+    expect(first.body.task.completionNote).toBe("Given with water");
+    expect(first.body.task.completedBy).toBe(helper.user.id);
+    expect(first.body.task.completedAt).toEqual(expect.any(String));
+    expect(first.body.nextTask).toMatchObject({
+      parentId: parent._id,
+      title: task.title,
+      type: "medicine",
+      status: "pending",
+      repeatDaily: true,
+    });
+    expect(new Date(first.body.nextTask.dueAt).getTime() - new Date(task.dueAt).getTime()).toBe(DAY);
+
+    const second = await request(app)
+      .patch(completeUrl)
+      .set(auth(helper.token))
+      .send({ note: "Second tap" });
+
+    expect(second.status).toBe(200);
+    expect(second.body.task.status).toBe("completed");
+    expect(second.body.nextTask).toBeNull();
+
+    const count = await Task.countDocuments({ parentId: parent._id, title: task.title });
+    expect(count).toBe(2);
+  });
+});
+
+describe("Care notes", () => {
+  it("creates notes and lists them newest first for owner and linked helper", async () => {
+    const { owner, helper } = await setup();
+    const parent = await createParentFor(owner.token);
+    await assignHelper(owner.token, parent._id, helper.user.email);
+
+    const ownerNote = await request(app)
+      .post(`/api/parents/${parent._id}/notes`)
+      .set(auth(owner.token))
+      .send({ body: "  Owner note  " });
+
+    expect(ownerNote.status).toBe(201);
+    expect(ownerNote.body.body).toBe("Owner note");
+    expect(ownerNote.body.parentId).toBe(parent._id);
+    expect(ownerNote.body.authorId).toEqual({
+      _id: owner.user.id,
+      name: owner.user.name,
+      role: "owner",
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const helperNote = await request(app)
+      .post(`/api/parents/${parent._id}/notes`)
+      .set(auth(helper.token))
+      .send({ body: "Helper note" });
+
+    expect(helperNote.status).toBe(201);
+    expect(helperNote.body.authorId).toEqual({
+      _id: helper.user.id,
+      name: helper.user.name,
+      role: "helper",
+    });
+
+    for (const token of [owner.token, helper.token]) {
+      const list = await request(app)
+        .get(`/api/parents/${parent._id}/notes`)
+        .set(auth(token));
+
+      expect(list.status).toBe(200);
+      expect(list.body.map((note) => note.body)).toEqual(["Helper note", "Owner note"]);
+      expect(list.body[0].authorId.name).toBe(helper.user.name);
+      expect(list.body[1].authorId.name).toBe(owner.user.name);
+    }
+  });
+});
+
+describe("Validation and errors", () => {
+  it("returns 400 for invalid payloads", async () => {
+    const { owner } = await setup();
+    const parent = await createParentFor(owner.token);
+
+    const badParent = await request(app)
+      .post("/api/parents")
+      .set(auth(owner.token))
+      .send({ name: "", age: "old" });
+    expect(badParent.status).toBe(400);
+    expect(badParent.body.error).toBe("Validation failed");
+    expect(Array.isArray(badParent.body.details)).toBe(true);
+
+    const badHelper = await request(app)
+      .post(`/api/parents/${parent._id}/helpers`)
+      .set(auth(owner.token))
+      .send({ email: "not-an-email" });
+    expect(badHelper.status).toBe(400);
+
+    const badTask = await createTask(owner.token, parent._id, {
+      title: " ",
+      type: "laundry",
+      dueAt: "not-a-date",
+    });
+    expect(badTask.status).toBe(400);
+    expect(badTask.body.details.length).toBeGreaterThanOrEqual(3);
+
+    const badNote = await request(app)
+      .post(`/api/parents/${parent._id}/notes`)
+      .set(auth(owner.token))
+      .send({ body: "   " });
+    expect(badNote.status).toBe(400);
+  });
+
+  it("returns 400 for invalid ObjectIds", async () => {
+    const { owner } = await setup();
+    const parent = await createParentFor(owner.token);
+
+    const badDetail = await request(app)
+      .get("/api/parents/not-an-object-id")
+      .set(auth(owner.token));
+    expect(badDetail.status).toBe(400);
+
+    const badDashboard = await request(app)
+      .get("/api/parents/not-an-object-id/dashboard")
+      .set(auth(owner.token));
+    expect(badDashboard.status).toBe(400);
+
+    const badNotes = await request(app)
+      .get("/api/parents/not-an-object-id/notes")
+      .set(auth(owner.token));
+    expect(badNotes.status).toBe(400);
+
+    const badTaskComplete = await request(app)
+      .patch(`/api/parents/${parent._id}/tasks/not-an-object-id/complete`)
+      .set(auth(owner.token))
+      .send({});
+    expect(badTaskComplete.status).toBe(400);
+  });
+});

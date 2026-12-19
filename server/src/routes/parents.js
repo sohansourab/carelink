@@ -1,0 +1,90 @@
+import express from "express";
+import { z } from "zod";
+import Parent from "../models/Parent.js";
+import User from "../models/User.js";
+import { validate } from "../middleware/validate.js";
+import { requireAuth } from "../middleware/auth.js";
+import { authorizeParent, requireOwner } from "../middleware/authorizeParent.js";
+
+const router = express.Router();
+
+const USER_FIELDS = "name email role";
+
+const createParentSchema = z.object({
+  name: z.string().trim().min(1),
+  age: z.number().min(0).optional(),
+  emergencyContacts: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1),
+        phone: z.string().trim().min(1),
+        relation: z.string().trim().min(1),
+      })
+    )
+    .optional(),
+});
+
+const addHelperSchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email()),
+});
+
+router.use(requireAuth);
+
+router.get("/", async (req, res) => {
+  const filter = { $or: [{ ownerId: req.user.id }, { helperIds: req.user.id }] };
+
+  const parents = await Parent.find(filter)
+    .populate("ownerId", USER_FIELDS)
+    .populate("helperIds", USER_FIELDS);
+
+  res.json(parents);
+});
+
+router.post("/", requireOwner, validate(createParentSchema), async (req, res) => {
+  const { name, age, emergencyContacts } = req.body;
+
+  const parent = await Parent.create({
+    name,
+    age,
+    emergencyContacts,
+    ownerId: req.user.id,
+  });
+
+  res.status(201).json(parent);
+});
+
+router.get("/:parentId", authorizeParent, async (req, res) => {
+  const parent = await req.parent.populate([
+    { path: "ownerId", select: USER_FIELDS },
+    { path: "helperIds", select: USER_FIELDS },
+  ]);
+
+  res.json(parent);
+});
+
+router.post(
+  "/:parentId/helpers",
+  authorizeParent,
+  requireOwner,
+  validate(addHelperSchema),
+  async (req, res) => {
+    const helper = await User.findOne({
+      email: req.body.email.toLowerCase(),
+      role: "helper",
+    });
+
+    if (!helper) {
+      return res.status(404).json({ error: "Helper not found" });
+    }
+
+    const parent = await Parent.findByIdAndUpdate(
+      req.parent._id,
+      { $addToSet: { helperIds: helper._id } },
+      { returnDocument: "after" }
+    );
+
+    res.json(parent);
+  }
+);
+
+export default router;
