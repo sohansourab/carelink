@@ -13,8 +13,20 @@ export default function HelperDashboard({ user, onLogout }) {
   const [selectedId, setSelectedId] = useState("");
 
   const selectedParent = parents.find((parent) => parent._id === selectedId) || null;
-  const { dashboard, notes, loading, error, reload, completeTask, addNote } =
-    useParentData(selectedId);
+  const {
+    dashboard,
+    notes,
+    loading,
+    error,
+    reload,
+    completeTask,
+    addNote,
+    editNote,
+    removeNote,
+    hasMoreNotes,
+    loadMoreNotes,
+    loadingMoreNotes,
+  } = useParentData(selectedId);
 
   useEffect(() => {
     let active = true;
@@ -154,7 +166,17 @@ export default function HelperDashboard({ user, onLogout }) {
                         tasks={dashboard.tasks}
                         onComplete={completeTask}
                       />
-                      <NotesTimeline notes={notes} onCreate={addNote} />
+                      <NotesTimeline
+                        notes={notes}
+                        onCreate={addNote}
+                        onUpdate={editNote}
+                        onDelete={removeNote}
+                        currentUserId={user.id}
+                        isOwner={false}
+                        hasMore={hasMoreNotes}
+                        onLoadMore={loadMoreNotes}
+                        loadingMore={loadingMoreNotes}
+                      />
                     </>
                   )}
                 </>

@@ -6,6 +6,12 @@ const SECTIONS = [
   { key: "completed", label: "Completed" },
 ];
 
+const FILTERS = [
+  { key: "all", label: "All" },
+  { key: "medicine", label: "Medicine" },
+  { key: "doctor", label: "Doctor" },
+];
+
 function formatDateTime(value) {
   if (!value) return "";
   return new Date(value).toLocaleString(undefined, {
@@ -14,10 +20,34 @@ function formatDateTime(value) {
   });
 }
 
-export default function TaskBuckets({ counts = {}, tasks = {}, onComplete }) {
+function toDateTimeLocal(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const offset = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+}
+
+export default function TaskBuckets({
+  counts = {},
+  tasks = {},
+  onComplete,
+  onUpdate,
+  onDelete,
+  canManage = false,
+}) {
   const [notes, setNotes] = useState({});
   const [busyTaskId, setBusyTaskId] = useState("");
+  const [busyActionId, setBusyActionId] = useState("");
   const [error, setError] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [editingId, setEditingId] = useState("");
+  const [editForm, setEditForm] = useState({
+    title: "",
+    type: "medicine",
+    dueAt: "",
+    repeatDaily: false,
+  });
 
   async function handleDone(taskId) {
     setError("");
@@ -32,8 +62,95 @@ export default function TaskBuckets({ counts = {}, tasks = {}, onComplete }) {
     }
   }
 
+  function startEdit(task) {
+    setError("");
+    setEditingId(task._id);
+    setEditForm({
+      title: task.title || "",
+      type: task.type || "medicine",
+      dueAt: toDateTimeLocal(task.dueAt),
+      repeatDaily: Boolean(task.repeatDaily),
+    });
+  }
+
+  function cancelEdit() {
+    setEditingId("");
+    setError("");
+  }
+
+  async function handleSaveEdit(event, taskId) {
+    event.preventDefault();
+    setError("");
+
+    if (!editForm.title.trim()) {
+      setError("Task title is required.");
+      return;
+    }
+
+    const due = new Date(editForm.dueAt);
+    if (!editForm.dueAt || Number.isNaN(due.getTime())) {
+      setError("Please enter a valid due date and time.");
+      return;
+    }
+
+    setBusyActionId(taskId);
+    try {
+      await onUpdate(taskId, {
+        title: editForm.title.trim(),
+        type: editForm.type,
+        dueAt: due.toISOString(),
+        repeatDaily: editForm.repeatDaily,
+      });
+      setEditingId("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyActionId("");
+    }
+  }
+
+  async function handleDelete(task) {
+    setError("");
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Delete task "${task.title}"?`)
+    ) {
+      return;
+    }
+
+    setBusyActionId(task._id);
+    try {
+      await onDelete(task._id);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyActionId("");
+    }
+  }
+
+  function matchesFilter(task) {
+    return filter === "all" || task.type === filter;
+  }
+
   return (
     <div className="task-buckets">
+      <div className="task-toolbar">
+        <span className="task-toolbar-label">Filter tasks</span>
+        <div className="filter-tabs" role="group" aria-label="Filter tasks by type">
+          {FILTERS.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              className={`filter-tab ${filter === key ? "active" : ""}`}
+              onClick={() => setFilter(key)}
+              aria-pressed={filter === key}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {error && (
         <p className="error" role="alert">
           {error}
@@ -41,8 +158,9 @@ export default function TaskBuckets({ counts = {}, tasks = {}, onComplete }) {
       )}
 
       {SECTIONS.map(({ key, label }) => {
-        const list = tasks[key] || [];
-        const count = counts[key] ?? list.length;
+        const allList = tasks[key] || [];
+        const list = allList.filter(matchesFilter);
+        const count = filter === "all" ? counts[key] ?? list.length : list.length;
 
         return (
           <section key={key} className={`bucket bucket-${key}`}>
@@ -56,57 +174,187 @@ export default function TaskBuckets({ counts = {}, tasks = {}, onComplete }) {
               <ul className="task-list">
                 {list.map((task) => {
                   const isBusy = busyTaskId === task._id;
+                  const isActionBusy = busyActionId === task._id;
+                  const isEditing = editingId === task._id;
 
                   return (
                     <li key={task._id} className="task-item">
-                      <div className="task-top">
-                        <strong>{task.title}</strong>
-                        <span className={`badge badge-${task.type}`}>{task.type}</span>
-                      </div>
+                      {isEditing ? (
+                        <form
+                          className="inline-edit-form"
+                          onSubmit={(event) => handleSaveEdit(event, task._id)}
+                        >
+                          <div className="form-grid">
+                            <label className="field">
+                              Title
+                              <input
+                                type="text"
+                                value={editForm.title}
+                                onChange={(event) =>
+                                  setEditForm((prev) => ({
+                                    ...prev,
+                                    title: event.target.value,
+                                  }))
+                                }
+                                disabled={isActionBusy}
+                                required
+                              />
+                            </label>
 
-                      <p className="task-meta">Due {formatDateTime(task.dueAt)}</p>
+                            <label className="field">
+                              Type
+                              <select
+                                value={editForm.type}
+                                onChange={(event) =>
+                                  setEditForm((prev) => ({
+                                    ...prev,
+                                    type: event.target.value,
+                                  }))
+                                }
+                                disabled={isActionBusy}
+                              >
+                                <option value="medicine">Medicine</option>
+                                <option value="doctor">Doctor</option>
+                              </select>
+                            </label>
 
-                      {task.repeatDaily && (
-                        <p className="task-meta repeat-indicator">Repeat daily</p>
-                      )}
+                            <label className="field">
+                              Due date &amp; time
+                              <input
+                                type="datetime-local"
+                                value={editForm.dueAt}
+                                onChange={(event) =>
+                                  setEditForm((prev) => ({
+                                    ...prev,
+                                    dueAt: event.target.value,
+                                  }))
+                                }
+                                disabled={isActionBusy}
+                                required
+                              />
+                            </label>
+                          </div>
 
-                      {task.status === "completed" && (
-                        <div className="task-completion">
-                          {task.completionNote && (
-                            <p className="task-note">Note: {task.completionNote}</p>
-                          )}
-                          {task.completedAt && (
-                            <p className="task-meta">
-                              Completed {formatDateTime(task.completedAt)}
+                          <div className="task-form-footer">
+                            <label className="checkbox-field">
+                              <input
+                                type="checkbox"
+                                checked={editForm.repeatDaily}
+                                onChange={(event) =>
+                                  setEditForm((prev) => ({
+                                    ...prev,
+                                    repeatDaily: event.target.checked,
+                                  }))
+                                }
+                                disabled={isActionBusy}
+                              />
+                              Repeat daily
+                            </label>
+
+                            <div className="item-actions">
+                              <button
+                                type="submit"
+                                className="btn btn-small"
+                                disabled={isActionBusy}
+                              >
+                                {isActionBusy ? "Saving..." : "Save"}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-small btn-secondary"
+                                onClick={cancelEdit}
+                                disabled={isActionBusy}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="task-top">
+                            <strong>{task.title}</strong>
+                            <span className={`badge badge-${task.type}`}>
+                              {task.type}
+                            </span>
+                          </div>
+
+                          <p className="task-meta">
+                            Due {formatDateTime(task.dueAt)}
+                          </p>
+
+                          {task.repeatDaily && (
+                            <p className="task-meta repeat-indicator">
+                              Repeat daily
                             </p>
                           )}
-                        </div>
-                      )}
 
-                      {task.status === "pending" && (
-                        <div className="task-done-row">
-                          <input
-                            type="text"
-                            value={notes[task._id] || ""}
-                            onChange={(event) =>
-                              setNotes((prev) => ({
-                                ...prev,
-                                [task._id]: event.target.value,
-                              }))
-                            }
-                            placeholder="Optional note"
-                            aria-label={`Completion note for ${task.title}`}
-                            disabled={isBusy}
-                          />
-                          <button
-                            type="button"
-                            className="btn btn-small"
-                            onClick={() => handleDone(task._id)}
-                            disabled={isBusy}
-                          >
-                            {isBusy ? "Saving..." : "Mark done"}
-                          </button>
-                        </div>
+                          {task.status === "completed" && (
+                            <div className="task-completion">
+                              {task.completionNote && (
+                                <p className="task-note">
+                                  Note: {task.completionNote}
+                                </p>
+                              )}
+                              {task.completedAt && (
+                                <p className="task-meta">
+                                  Completed {formatDateTime(task.completedAt)}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {task.status === "pending" && (
+                            <div className="task-done-row">
+                              <input
+                                type="text"
+                                value={notes[task._id] || ""}
+                                onChange={(event) =>
+                                  setNotes((prev) => ({
+                                    ...prev,
+                                    [task._id]: event.target.value,
+                                  }))
+                                }
+                                placeholder="Optional note"
+                                aria-label={`Completion note for ${task.title}`}
+                                disabled={isBusy}
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-small"
+                                onClick={() => handleDone(task._id)}
+                                disabled={isBusy}
+                              >
+                                {isBusy ? "Saving..." : "Mark done"}
+                              </button>
+                            </div>
+                          )}
+
+                          {canManage && (onUpdate || onDelete) && (
+                            <div className="item-actions">
+                              {onUpdate && (
+                                <button
+                                  type="button"
+                                  className="btn btn-small btn-secondary"
+                                  onClick={() => startEdit(task)}
+                                  disabled={isActionBusy}
+                                >
+                                  Edit
+                                </button>
+                              )}
+                              {onDelete && (
+                                <button
+                                  type="button"
+                                  className="btn btn-small btn-danger"
+                                  onClick={() => handleDelete(task)}
+                                  disabled={isActionBusy}
+                                >
+                                  {isActionBusy ? "Deleting..." : "Delete"}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </>
                       )}
                     </li>
                   );

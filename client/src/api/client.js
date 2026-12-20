@@ -52,6 +52,15 @@ export const listParents = () => apiFetch("/parents");
 export const createParent = (data) =>
   apiFetch("/parents", { method: "POST", body: JSON.stringify(data) });
 
+export const removeHelper = (parentId, helperId) =>
+  apiFetch(`/parents/${parentId}/helpers/${helperId}`, { method: "DELETE" });
+
+export const updateParent = (parentId, data) =>
+  apiFetch(`/parents/${parentId}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+
 export const assignHelper = (parentId, email) =>
   apiFetch(`/parents/${parentId}/helpers`, {
     method: "POST",
@@ -73,11 +82,35 @@ export const completeTask = (parentId, taskId, note) =>
     body: JSON.stringify({ note }),
   });
 
-export const listNotes = (parentId) =>
-  apiFetch(`/parents/${parentId}/notes`);
+export const updateTask = (parentId, taskId, data) =>
+  apiFetch(`/parents/${parentId}/tasks/${taskId}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+
+export const deleteTask = (parentId, taskId) =>
+  apiFetch(`/parents/${parentId}/tasks/${taskId}`, { method: "DELETE" });
+
+export const listNotes = (parentId, options = {}) => {
+  const params = new URLSearchParams();
+  if (options.limit != null) params.set("limit", String(options.limit));
+  if (options.page != null) params.set("page", String(options.page));
+  if (options.before) params.set("before", options.before);
+  const query = params.toString();
+  return apiFetch(`/parents/${parentId}/notes${query ? `?${query}` : ""}`);
+};
 
 export const createNote = (parentId, body) =>
   apiFetch(`/parents/${parentId}/notes`, {
     method: "POST",
     body: JSON.stringify({ body }),
   });
+
+export const updateNote = (parentId, noteId, body) =>
+  apiFetch(`/parents/${parentId}/notes/${noteId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ body }),
+  });
+
+export const deleteNote = (parentId, noteId) =>
+  apiFetch(`/parents/${parentId}/notes/${noteId}`, { method: "DELETE" });

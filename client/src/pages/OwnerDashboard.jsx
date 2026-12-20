@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { assignHelper, createTask, listParents } from "../api/client";
+import { assignHelper, createTask, listParents, removeHelper } from "../api/client";
 import DashboardHeader from "../components/DashboardHeader";
 import NotesTimeline from "../components/NotesTimeline";
 import ParentForm from "../components/ParentForm";
+import ParentProfileForm from "../components/ParentProfileForm";
 import TaskBuckets from "../components/TaskBuckets";
 import { useParentData } from "../hooks/useParentData";
 
@@ -13,9 +14,11 @@ export default function OwnerDashboard({ user, onLogout }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedId, setSelectedId] = useState("");
   const [showParentForm, setShowParentForm] = useState(false);
+  const [showProfileForm, setShowProfileForm] = useState(false);
 
   const [helperEmail, setHelperEmail] = useState("");
   const [assigning, setAssigning] = useState(false);
+  const [removingHelperId, setRemovingHelperId] = useState("");
   const [assignError, setAssignError] = useState("");
   const [assignMessage, setAssignMessage] = useState("");
 
@@ -36,7 +39,14 @@ export default function OwnerDashboard({ user, onLogout }) {
     reload,
     refreshDashboard,
     completeTask,
+    editTask,
+    removeTask,
     addNote,
+    editNote,
+    removeNote,
+    hasMoreNotes,
+    loadMoreNotes,
+    loadingMoreNotes,
   } = useParentData(selectedId);
 
   useEffect(() => {
@@ -76,6 +86,7 @@ export default function OwnerDashboard({ user, onLogout }) {
     setTaskRepeatDaily(false);
     setTaskError("");
     setTaskMessage("");
+    setShowProfileForm(false);
   }, [selectedId]);
 
   async function refreshParents(preferredId) {
@@ -121,6 +132,40 @@ export default function OwnerDashboard({ user, onLogout }) {
       setAssignError(err.message);
     } finally {
       setAssigning(false);
+    }
+  }
+
+  async function handleRemoveHelper(helperId) {
+    setAssignError("");
+    setAssignMessage("");
+
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm("Remove this helper from the parent?")
+    ) {
+      return;
+    }
+
+    setRemovingHelperId(helperId);
+    try {
+      await removeHelper(selectedId, helperId);
+      await refreshParents(selectedId);
+      setAssignMessage("Helper removed.");
+    } catch (err) {
+      setAssignError(err.message);
+    } finally {
+      setRemovingHelperId("");
+    }
+  }
+
+  async function handleParentUpdated(updated) {
+    setParentsError("");
+    setShowProfileForm(false);
+    try {
+      await refreshParents(updated._id);
+      await refreshDashboard();
+    } catch (err) {
+      setParentsError(err.message);
     }
   }
 
@@ -252,7 +297,25 @@ export default function OwnerDashboard({ user, onLogout }) {
                       <p className="muted small">Age {selectedParent.age}</p>
                     )}
                   </div>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-secondary"
+                    onClick={() => setShowProfileForm((visible) => !visible)}
+                  >
+                    {showProfileForm ? "Close edit" : "Edit profile"}
+                  </button>
                 </section>
+
+                {showProfileForm && (
+                  <section className="card">
+                    <ParentProfileForm
+                      key={selectedParent._id}
+                      parent={selectedParent}
+                      onSaved={handleParentUpdated}
+                      onCancel={() => setShowProfileForm(false)}
+                    />
+                  </section>
+                )}
 
                 <div className="info-grid">
                   <section className="card">
@@ -276,12 +339,28 @@ export default function OwnerDashboard({ user, onLogout }) {
                     <h3>Assigned helpers</h3>
                     {selectedParent.helperIds?.length ? (
                       <ul className="simple-list helper-list">
-                        {selectedParent.helperIds.map((helper) => (
-                          <li key={helper._id}>
-                            <strong>{helper.name}</strong>{" "}
-                            <span className="muted">{helper.email}</span>
-                          </li>
-                        ))}
+                        {selectedParent.helperIds.map((helper) => {
+                          const isRemoving = removingHelperId === helper._id;
+                          return (
+                            <li key={helper._id} className="helper-row">
+                              <span>
+                                <strong>{helper.name}</strong>{" "}
+                                <span className="muted">{helper.email}</span>
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-small btn-danger"
+                                onClick={() => handleRemoveHelper(helper._id)}
+                                disabled={
+                                  Boolean(removingHelperId) || assigning
+                                }
+                                aria-label={`Remove helper ${helper.name}`}
+                              >
+                                {isRemoving ? "Removing..." : "Remove"}
+                              </button>
+                            </li>
+                          );
+                        })}
                       </ul>
                     ) : (
                       <p className="muted small">No helpers assigned yet.</p>
@@ -423,8 +502,21 @@ export default function OwnerDashboard({ user, onLogout }) {
                       counts={dashboard.counts}
                       tasks={dashboard.tasks}
                       onComplete={completeTask}
+                      onUpdate={editTask}
+                      onDelete={removeTask}
+                      canManage
                     />
-                    <NotesTimeline notes={notes} onCreate={addNote} />
+                    <NotesTimeline
+                      notes={notes}
+                      onCreate={addNote}
+                      onUpdate={editNote}
+                      onDelete={removeNote}
+                      currentUserId={user.id}
+                      isOwner
+                      hasMore={hasMoreNotes}
+                      onLoadMore={loadMoreNotes}
+                      loadingMore={loadingMoreNotes}
+                    />
                   </>
                 )}
               </>

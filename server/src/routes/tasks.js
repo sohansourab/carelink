@@ -21,6 +21,17 @@ const completeTaskSchema = z.object({
   note: z.string().optional(),
 });
 
+const updateTaskSchema = z
+  .object({
+    title: z.string().trim().min(1).optional(),
+    type: z.enum(["medicine", "doctor"]).optional(),
+    dueAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
+    repeatDaily: z.boolean().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one field is required",
+  });
+
 router.use(requireAuth);
 
 router.post(
@@ -70,6 +81,57 @@ router.get("/:parentId/dashboard", authorizeParent, async (req, res) => {
     tasks: buckets,
   });
 });
+
+router.patch(
+  "/:parentId/tasks/:taskId",
+  authorizeParent,
+  requireOwner,
+  validate(updateTaskSchema),
+  async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.taskId)) {
+      return res.status(400).json({ error: "Invalid task id" });
+    }
+
+    const update = {};
+    for (const field of ["title", "type", "dueAt", "repeatDaily"]) {
+      if (req.body[field] !== undefined) update[field] = req.body[field];
+    }
+
+    const task = await Task.findOneAndUpdate(
+      { _id: req.params.taskId, parentId: req.parent._id },
+      { $set: update },
+      { returnDocument: "after" }
+    );
+
+    if (!task) {
+      return res.status(404).json({ error: "Task not found" });
+    }
+
+    res.json(task);
+  }
+);
+
+router.delete(
+  "/:parentId/tasks/:taskId",
+  authorizeParent,
+  requireOwner,
+  async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.taskId)) {
+      return res.status(400).json({ error: "Invalid task id" });
+    }
+
+    const task = await Task.findOneAndDelete({
+      _id: req.params.taskId,
+      parentId: req.parent._id,
+    });
+
+    if (!task) {
+      return res.status(404).json({ error: "Task not found" });
+    }
+
+    res.json({ success: true, taskId: task._id });
+  }
+);
 
 router.patch(
   "/:parentId/tasks/:taskId/complete",

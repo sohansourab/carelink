@@ -480,3 +480,267 @@ describe("Validation and errors", () => {
     expect(badTaskComplete.status).toBe(400);
   });
 });
+
+describe("Phase 2 CRUD endpoints", () => {
+  it("lets only the owner unassign a helper", async () => {
+    const { owner, helper } = await setup();
+    const parent = await createParentFor(owner.token);
+    await assignHelper(owner.token, parent._id, helper.user.email);
+
+    const helperAttempt = await request(app)
+      .delete(`/api/parents/${parent._id}/helpers/${helper.user.id}`)
+      .set(auth(helper.token));
+    expect(helperAttempt.status).toBe(403);
+
+    const invalidId = await request(app)
+      .delete(`/api/parents/${parent._id}/helpers/not-an-object-id`)
+      .set(auth(owner.token));
+    expect(invalidId.status).toBe(400);
+
+    const removed = await request(app)
+      .delete(`/api/parents/${parent._id}/helpers/${helper.user.id}`)
+      .set(auth(owner.token));
+    expect(removed.status).toBe(200);
+    expect(removed.body.helperIds).toEqual([]);
+
+    const lostAccess = await request(app)
+      .get(`/api/parents/${parent._id}`)
+      .set(auth(helper.token));
+    expect(lostAccess.status).toBe(403);
+  });
+
+  it("lets only the owner edit and delete tasks", async () => {
+    const { owner, helper } = await setup();
+    const parent = await createParentFor(owner.token);
+    await assignHelper(owner.token, parent._id, helper.user.email);
+
+    const created = await createTask(owner.token, parent._id, {
+      title: "Original task",
+      type: "medicine",
+      dueAt: new Date(Date.now() + HOUR).toISOString(),
+      repeatDaily: false,
+    });
+    const task = created.body;
+    const newDueAt = new Date(Date.now() + 2 * DAY).toISOString();
+
+    const helperEdit = await request(app)
+      .patch(`/api/parents/${parent._id}/tasks/${task._id}`)
+      .set(auth(helper.token))
+      .send({ title: "Helper edit" });
+    expect(helperEdit.status).toBe(403);
+
+    const helperDelete = await request(app)
+      .delete(`/api/parents/${parent._id}/tasks/${task._id}`)
+      .set(auth(helper.token));
+    expect(helperDelete.status).toBe(403);
+
+    const invalidBody = await request(app)
+      .patch(`/api/parents/${parent._id}/tasks/${task._id}`)
+      .set(auth(owner.token))
+      .send({ dueAt: "not-a-date" });
+    expect(invalidBody.status).toBe(400);
+
+    const invalidId = await request(app)
+      .patch(`/api/parents/${parent._id}/tasks/not-an-object-id`)
+      .set(auth(owner.token))
+      .send({ title: "Nope" });
+    expect(invalidId.status).toBe(400);
+
+    const missingId = new mongoose.Types.ObjectId().toString();
+    const missing = await request(app)
+      .patch(`/api/parents/${parent._id}/tasks/${missingId}`)
+      .set(auth(owner.token))
+      .send({ title: "Nope" });
+    expect(missing.status).toBe(404);
+
+    const edited = await request(app)
+      .patch(`/api/parents/${parent._id}/tasks/${task._id}`)
+      .set(auth(owner.token))
+      .send({
+        title: "Updated task",
+        type: "doctor",
+        dueAt: newDueAt,
+        repeatDaily: true,
+      });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({
+      title: "Updated task",
+      type: "doctor",
+      repeatDaily: true,
+    });
+    expect(edited.body.dueAt).toBe(newDueAt);
+
+    const removed = await request(app)
+      .delete(`/api/parents/${parent._id}/tasks/${task._id}`)
+      .set(auth(owner.token));
+    expect(removed.status).toBe(200);
+    expect(removed.body.success).toBe(true);
+
+    const removedAgain = await request(app)
+      .delete(`/api/parents/${parent._id}/tasks/${task._id}`)
+      .set(auth(owner.token));
+    expect(removedAgain.status).toBe(404);
+  });
+
+  it("enforces care note edit and delete permissions", async () => {
+    const { owner, helper, outsider } = await setup();
+    const parent = await createParentFor(owner.token);
+    await assignHelper(owner.token, parent._id, helper.user.email);
+    await assignHelper(owner.token, parent._id, outsider.user.email);
+
+    const ownerNoteRes = await request(app)
+      .post(`/api/parents/${parent._id}/notes`)
+      .set(auth(owner.token))
+      .send({ body: "Owner note" });
+    const ownerNote = ownerNoteRes.body;
+
+    const helperNoteRes = await request(app)
+      .post(`/api/parents/${parent._id}/notes`)
+      .set(auth(helper.token))
+      .send({ body: "Helper note" });
+    const helperNote = helperNoteRes.body;
+
+    const authorEdit = await request(app)
+      .patch(`/api/parents/${parent._id}/notes/${helperNote._id}`)
+      .set(auth(helper.token))
+      .send({ body: "Helper edited" });
+    expect(authorEdit.status).toBe(200);
+    expect(authorEdit.body.body).toBe("Helper edited");
+
+    const ownerEditDenied = await request(app)
+      .patch(`/api/parents/${parent._id}/notes/${helperNote._id}`)
+      .set(auth(owner.token))
+      .send({ body: "Owner override" });
+    expect(ownerEditDenied.status).toBe(403);
+
+    const helperEditDenied = await request(app)
+      .patch(`/api/parents/${parent._id}/notes/${ownerNote._id}`)
+      .set(auth(helper.token))
+      .send({ body: "Helper override" });
+    expect(helperEditDenied.status).toBe(403);
+
+    const invalidNoteId = await request(app)
+      .patch(`/api/parents/${parent._id}/notes/not-an-object-id`)
+      .set(auth(helper.token))
+      .send({ body: "Updated" });
+    expect(invalidNoteId.status).toBe(400);
+
+    const missingNoteId = new mongoose.Types.ObjectId().toString();
+    const missingNote = await request(app)
+      .patch(`/api/parents/${parent._id}/notes/${missingNoteId}`)
+      .set(auth(helper.token))
+      .send({ body: "Updated" });
+    expect(missingNote.status).toBe(404);
+
+    const outsiderDelete = await request(app)
+      .delete(`/api/parents/${parent._id}/notes/${ownerNote._id}`)
+      .set(auth(outsider.token));
+    expect(outsiderDelete.status).toBe(403);
+
+    const authorDelete = await request(app)
+      .delete(`/api/parents/${parent._id}/notes/${ownerNote._id}`)
+      .set(auth(owner.token));
+    expect(authorDelete.status).toBe(200);
+
+    const ownerDeletesHelperNote = await request(app)
+      .delete(`/api/parents/${parent._id}/notes/${helperNote._id}`)
+      .set(auth(owner.token));
+    expect(ownerDeletesHelperNote.status).toBe(200);
+
+    const noteCount = await CareNote.countDocuments({ parentId: parent._id });
+    expect(noteCount).toBe(0);
+  });
+
+  it("paginates care notes with page and before cursor while keeping array default", async () => {
+    const { owner } = await setup();
+    const parent = await createParentFor(owner.token);
+
+    for (let i = 0; i < 5; i += 1) {
+      const res = await request(app)
+        .post(`/api/parents/${parent._id}/notes`)
+        .set(auth(owner.token))
+        .send({ body: `Note ${i}` });
+      expect(res.status).toBe(201);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+
+    const legacy = await request(app)
+      .get(`/api/parents/${parent._id}/notes`)
+      .set(auth(owner.token));
+    expect(legacy.status).toBe(200);
+    expect(Array.isArray(legacy.body)).toBe(true);
+    expect(legacy.body).toHaveLength(5);
+
+    const firstPage = await request(app)
+      .get(`/api/parents/${parent._id}/notes?page=1&limit=2`)
+      .set(auth(owner.token));
+    expect(firstPage.status).toBe(200);
+    expect(firstPage.body.notes.map((note) => note.body)).toEqual(["Note 4", "Note 3"]);
+    expect(firstPage.body.hasMore).toBe(true);
+    expect(firstPage.body.nextBefore).toEqual(expect.any(String));
+
+    const secondPage = await request(app)
+      .get(`/api/parents/${parent._id}/notes?page=2&limit=2`)
+      .set(auth(owner.token));
+    expect(secondPage.body.notes.map((note) => note.body)).toEqual(["Note 2", "Note 1"]);
+    expect(secondPage.body.hasMore).toBe(true);
+
+    const cursorPage = await request(app)
+      .get(
+        `/api/parents/${parent._id}/notes?limit=2&before=${encodeURIComponent(
+          firstPage.body.nextBefore
+        )}`
+      )
+      .set(auth(owner.token));
+    expect(cursorPage.status).toBe(200);
+    expect(cursorPage.body.notes.map((note) => note.body)).toEqual(["Note 2", "Note 1"]);
+
+    const badLimit = await request(app)
+      .get(`/api/parents/${parent._id}/notes?limit=0`)
+      .set(auth(owner.token));
+    expect(badLimit.status).toBe(400);
+  });
+
+  it("lets only the owner update the parent profile", async () => {
+    const { owner, helper } = await setup();
+    const parent = await createParentFor(owner.token);
+    await assignHelper(owner.token, parent._id, helper.user.email);
+
+    const helperAttempt = await request(app)
+      .patch(`/api/parents/${parent._id}`)
+      .set(auth(helper.token))
+      .send({ name: "Not allowed" });
+    expect(helperAttempt.status).toBe(403);
+
+    const badBody = await request(app)
+      .patch(`/api/parents/${parent._id}`)
+      .set(auth(owner.token))
+      .send({ age: -5 });
+    expect(badBody.status).toBe(400);
+
+    const emptyBody = await request(app)
+      .patch(`/api/parents/${parent._id}`)
+      .set(auth(owner.token))
+      .send({});
+    expect(emptyBody.status).toBe(400);
+
+    const updated = await request(app)
+      .patch(`/api/parents/${parent._id}`)
+      .set(auth(owner.token))
+      .send({
+        name: "Margaret Updated",
+        age: 80,
+        emergencyContact: {
+          name: "Jane Updated",
+          phone: "555-0199",
+          relation: "Daughter",
+        },
+      });
+    expect(updated.status).toBe(200);
+    expect(updated.body.name).toBe("Margaret Updated");
+    expect(updated.body.age).toBe(80);
+    expect(updated.body.emergencyContacts).toEqual([
+      { name: "Jane Updated", phone: "555-0199", relation: "Daughter" },
+    ]);
+  });
+});

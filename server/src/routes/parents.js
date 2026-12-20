@@ -1,4 +1,5 @@
 import express from "express";
+import mongoose from "mongoose";
 import { z } from "zod";
 import Parent from "../models/Parent.js";
 import User from "../models/User.js";
@@ -27,6 +28,22 @@ const createParentSchema = z.object({
 const addHelperSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email()),
 });
+
+const emergencyContactSchema = z.object({
+  name: z.string().trim().min(1),
+  phone: z.string().trim().min(1),
+  relation: z.string().trim().min(1),
+});
+
+const updateParentSchema = z
+  .object({
+    name: z.string().trim().min(1).optional(),
+    age: z.number().min(0).nullable().optional(),
+    emergencyContact: emergencyContactSchema.nullable().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one field is required",
+  });
 
 router.use(requireAuth);
 
@@ -62,6 +79,32 @@ router.get("/:parentId", authorizeParent, async (req, res) => {
   res.json(parent);
 });
 
+router.patch(
+  "/:parentId",
+  authorizeParent,
+  requireOwner,
+  validate(updateParentSchema),
+  async (req, res) => {
+    const update = {};
+
+    if (req.body.name !== undefined) update.name = req.body.name;
+    if (req.body.age !== undefined) update.age = req.body.age;
+    if (req.body.emergencyContact !== undefined) {
+      update.emergencyContacts = req.body.emergencyContact
+        ? [req.body.emergencyContact]
+        : [];
+    }
+
+    const parent = await Parent.findByIdAndUpdate(req.parent._id, update, {
+      returnDocument: "after",
+    })
+      .populate("ownerId", USER_FIELDS)
+      .populate("helperIds", USER_FIELDS);
+
+    res.json(parent);
+  }
+);
+
 router.post(
   "/:parentId/helpers",
   authorizeParent,
@@ -82,6 +125,33 @@ router.post(
       { $addToSet: { helperIds: helper._id } },
       { returnDocument: "after" }
     );
+
+    res.json(parent);
+  }
+);
+
+router.delete(
+  "/:parentId/helpers/:helperId",
+  authorizeParent,
+  requireOwner,
+  async (req, res) => {
+    const { helperId } = req.params;
+
+    if (!mongoose.isValidObjectId(helperId)) {
+      return res.status(400).json({ error: "Invalid helper id" });
+    }
+
+    const parent = await Parent.findByIdAndUpdate(
+      req.parent._id,
+      { $pull: { helperIds: helperId } },
+      { returnDocument: "after" }
+    )
+      .populate("ownerId", USER_FIELDS)
+      .populate("helperIds", USER_FIELDS);
+
+    if (!parent) {
+      return res.status(404).json({ error: "Parent not found" });
+    }
 
     res.json(parent);
   }
