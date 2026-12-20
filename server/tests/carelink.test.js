@@ -744,3 +744,154 @@ describe("Phase 2 CRUD endpoints", () => {
     ]);
   });
 });
+
+describe("Phase 3 scheduling and timezones", () => {
+  it("sets, defaults, and validates parent timezones", async () => {
+    const { owner, helper } = await setup();
+    const defaultParent = await createParentFor(owner.token);
+    expect(defaultParent.timezone).toBe("UTC");
+
+    const created = await request(app)
+      .post("/api/parents")
+      .set(auth(owner.token))
+      .send({ name: "Kolkata Parent", timezone: "Asia/Kolkata" });
+    expect(created.status).toBe(201);
+    expect(created.body.timezone).toBe("Asia/Kolkata");
+
+    const invalidCreate = await request(app)
+      .post("/api/parents")
+      .set(auth(owner.token))
+      .send({ name: "Bad Zone", timezone: "Mars/Olympus" });
+    expect(invalidCreate.status).toBe(400);
+
+    await assignHelper(owner.token, defaultParent._id, helper.user.email);
+
+    const helperPatch = await request(app)
+      .patch(`/api/parents/${defaultParent._id}`)
+      .set(auth(helper.token))
+      .send({ timezone: "America/New_York" });
+    expect(helperPatch.status).toBe(403);
+
+    const invalidPatch = await request(app)
+      .patch(`/api/parents/${defaultParent._id}`)
+      .set(auth(owner.token))
+      .send({ timezone: "Not/AZone" });
+    expect(invalidPatch.status).toBe(400);
+
+    const updated = await request(app)
+      .patch(`/api/parents/${defaultParent._id}`)
+      .set(auth(owner.token))
+      .send({ timezone: "America/New_York" });
+    expect(updated.status).toBe(200);
+    expect(updated.body.timezone).toBe("America/New_York");
+
+    const detail = await request(app)
+      .get(`/api/parents/${defaultParent._id}`)
+      .set(auth(owner.token));
+    expect(detail.body.timezone).toBe("America/New_York");
+  });
+
+  it("creates timezone-aware next-day copies for repeating tasks", async () => {
+    const { owner, helper } = await setup();
+    const parent = await createParentFor(owner.token, {
+      timezone: "America/New_York",
+    });
+    await assignHelper(owner.token, parent._id, helper.user.email);
+
+    const created = await createTask(owner.token, parent._id, {
+      title: "DST medicine",
+      type: "medicine",
+      dueAt: "2026-03-07T14:00:00.000Z",
+      repeatDaily: true,
+    });
+    expect(created.status).toBe(201);
+
+    const completed = await request(app)
+      .patch(`/api/parents/${parent._id}/tasks/${created.body._id}/complete`)
+      .set(auth(helper.token))
+      .send({});
+    expect(completed.status).toBe(200);
+    expect(completed.body.nextTask.dueAt).toBe("2026-03-08T13:00:00.000Z");
+  });
+
+  it("lets assigned helpers snooze pending tasks and logs a care note", async () => {
+    const { owner, helper, outsider } = await setup();
+    const parent = await createParentFor(owner.token);
+    await assignHelper(owner.token, parent._id, helper.user.email);
+
+    const originalDueAt = new Date(Date.now() + 2 * HOUR);
+    const created = await createTask(owner.token, parent._id, {
+      title: "Snooze medicine",
+      type: "medicine",
+      dueAt: originalDueAt.toISOString(),
+    });
+    const task = created.body;
+    const snoozeUrl = `/api/parents/${parent._id}/tasks/${task._id}/snooze`;
+
+    const outsiderAttempt = await request(app)
+      .patch(snoozeUrl)
+      .set(auth(outsider.token))
+      .send({ minutes: 30 });
+    expect(outsiderAttempt.status).toBe(403);
+
+    const invalidMinutes = await request(app)
+      .patch(snoozeUrl)
+      .set(auth(helper.token))
+      .send({ minutes: 45 });
+    expect(invalidMinutes.status).toBe(400);
+
+    const invalidId = await request(app)
+      .patch(`/api/parents/${parent._id}/tasks/not-an-object-id/snooze`)
+      .set(auth(helper.token))
+      .send({ minutes: 30 });
+    expect(invalidId.status).toBe(400);
+
+    const missingId = new mongoose.Types.ObjectId().toString();
+    const missing = await request(app)
+      .patch(`/api/parents/${parent._id}/tasks/${missingId}/snooze`)
+      .set(auth(helper.token))
+      .send({ minutes: 30 });
+    expect(missing.status).toBe(404);
+
+    const snoozed = await request(app)
+      .patch(snoozeUrl)
+      .set(auth(helper.token))
+      .send({ minutes: 60, reason: "Pharmacy delay" });
+    expect(snoozed.status).toBe(200);
+    expect(new Date(snoozed.body.task.dueAt).getTime()).toBe(
+      originalDueAt.getTime() + 60 * 60 * 1000
+    );
+    expect(snoozed.body.note.body).toContain(helper.user.name);
+    expect(snoozed.body.note.body).toContain("60 minutes");
+    expect(snoozed.body.note.body).toContain("Pharmacy delay");
+    expect(snoozed.body.note.authorId._id).toBe(helper.user.id);
+
+    const notes = await request(app)
+      .get(`/api/parents/${parent._id}/notes`)
+      .set(auth(owner.token));
+    expect(notes.status).toBe(200);
+    expect(notes.body.some((note) => note.body === snoozed.body.note.body)).toBe(true);
+
+    const defaultSnooze = await request(app)
+      .patch(snoozeUrl)
+      .set(auth(owner.token))
+      .send({});
+    expect(defaultSnooze.status).toBe(200);
+    expect(new Date(defaultSnooze.body.task.dueAt).getTime()).toBe(
+      originalDueAt.getTime() + 90 * 60 * 1000
+    );
+    expect(defaultSnooze.body.note.body).toContain("30 minutes");
+
+    const completed = await request(app)
+      .patch(`/api/parents/${parent._id}/tasks/${task._id}/complete`)
+      .set(auth(helper.token))
+      .send({});
+    expect(completed.status).toBe(200);
+
+    const snoozeCompleted = await request(app)
+      .patch(snoozeUrl)
+      .set(auth(helper.token))
+      .send({ minutes: 30 });
+    expect(snoozeCompleted.status).toBe(400);
+  });
+});

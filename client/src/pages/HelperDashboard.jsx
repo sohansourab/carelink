@@ -20,6 +20,7 @@ export default function HelperDashboard({ user, onLogout }) {
     error,
     reload,
     completeTask,
+    snoozeTask,
     addNote,
     editNote,
     removeNote,
@@ -115,9 +116,10 @@ export default function HelperDashboard({ user, onLogout }) {
                   <section className="card parent-heading">
                     <div>
                       <h2>{selectedParent.name}</h2>
-                      {selectedParent.age != null && (
-                        <p className="muted small">Age {selectedParent.age}</p>
-                      )}
+                      <p className="muted small">
+                        {selectedParent.age != null && <>Age {selectedParent.age} · </>}
+                        Timezone {selectedParent.timezone || "UTC"}
+                      </p>
                     </div>
                   </section>
 
@@ -165,6 +167,7 @@ export default function HelperDashboard({ user, onLogout }) {
                         counts={dashboard.counts}
                         tasks={dashboard.tasks}
                         onComplete={completeTask}
+                        onSnooze={snoozeTask}
                       />
                       <NotesTimeline
                         notes={notes}

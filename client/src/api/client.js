@@ -91,6 +91,12 @@ export const updateTask = (parentId, taskId, data) =>
 export const deleteTask = (parentId, taskId) =>
   apiFetch(`/parents/${parentId}/tasks/${taskId}`, { method: "DELETE" });
 
+export const snoozeTask = (parentId, taskId, data = {}) =>
+  apiFetch(`/parents/${parentId}/tasks/${taskId}/snooze`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+
 export const listNotes = (parentId, options = {}) => {
   const params = new URLSearchParams();
   if (options.limit != null) params.set("limit", String(options.limit));

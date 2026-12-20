@@ -6,14 +6,21 @@ import User from "../models/User.js";
 import { validate } from "../middleware/validate.js";
 import { requireAuth } from "../middleware/auth.js";
 import { authorizeParent, requireOwner } from "../middleware/authorizeParent.js";
+import { isValidTimeZone } from "../utils/schedule.js";
 
 const router = express.Router();
 
 const USER_FIELDS = "name email role";
 
+const timezoneSchema = z
+  .string()
+  .trim()
+  .refine(isValidTimeZone, { message: "Invalid IANA timezone" });
+
 const createParentSchema = z.object({
   name: z.string().trim().min(1),
   age: z.number().min(0).optional(),
+  timezone: timezoneSchema.optional(),
   emergencyContacts: z
     .array(
       z.object({
@@ -39,6 +46,7 @@ const updateParentSchema = z
   .object({
     name: z.string().trim().min(1).optional(),
     age: z.number().min(0).nullable().optional(),
+    timezone: timezoneSchema.optional(),
     emergencyContact: emergencyContactSchema.nullable().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
@@ -58,11 +66,12 @@ router.get("/", async (req, res) => {
 });
 
 router.post("/", requireOwner, validate(createParentSchema), async (req, res) => {
-  const { name, age, emergencyContacts } = req.body;
+  const { name, age, timezone, emergencyContacts } = req.body;
 
   const parent = await Parent.create({
     name,
     age,
+    timezone,
     emergencyContacts,
     ownerId: req.user.id,
   });
@@ -89,6 +98,7 @@ router.patch(
 
     if (req.body.name !== undefined) update.name = req.body.name;
     if (req.body.age !== undefined) update.age = req.body.age;
+    if (req.body.timezone !== undefined) update.timezone = req.body.timezone;
     if (req.body.emergencyContact !== undefined) {
       update.emergencyContacts = req.body.emergencyContact
         ? [req.body.emergencyContact]

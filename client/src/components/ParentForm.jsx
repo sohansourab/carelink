@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { createParent } from "../api/client";
+import { TIMEZONE_OPTIONS } from "../constants/timezones";
 
 export default function ParentForm({ onCreated, onCancel }) {
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
+  const [timezone, setTimezone] = useState("UTC");
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [contactRelation, setContactRelation] = useState("");
@@ -19,7 +21,7 @@ export default function ParentForm({ onCreated, onCancel }) {
       return;
     }
 
-    const payload = { name: name.trim() };
+    const payload = { name: name.trim(), timezone: timezone.trim() || "UTC" };
 
     if (age !== "") {
       const numericAge = Number(age);
@@ -51,6 +53,7 @@ export default function ParentForm({ onCreated, onCancel }) {
       const parent = await createParent(payload);
       setName("");
       setAge("");
+      setTimezone("UTC");
       setContactName("");
       setContactPhone("");
       setContactRelation("");
@@ -88,6 +91,24 @@ export default function ParentForm({ onCreated, onCancel }) {
           onChange={(event) => setAge(event.target.value)}
           disabled={submitting}
         />
+      </label>
+
+      <label className="field" htmlFor="parent-timezone">
+        Timezone
+        <input
+          id="parent-timezone"
+          type="text"
+          list="parent-timezone-options"
+          value={timezone}
+          onChange={(event) => setTimezone(event.target.value)}
+          placeholder="UTC"
+          disabled={submitting}
+        />
+        <datalist id="parent-timezone-options">
+          {TIMEZONE_OPTIONS.map((zone) => (
+            <option key={zone} value={zone} />
+          ))}
+        </datalist>
       </label>
 
       <fieldset className="contact-fields">

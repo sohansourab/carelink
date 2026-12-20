@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { isValidTimeZone } from "../utils/schedule.js";
 
 const emergencyContactSchema = new mongoose.Schema(
   {
@@ -13,6 +14,15 @@ const parentSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
     age: Number,
+    timezone: {
+      type: String,
+      default: "UTC",
+      trim: true,
+      validate: {
+        validator: isValidTimeZone,
+        message: "Invalid IANA timezone",
+      },
+    },
     emergencyContacts: [emergencyContactSchema],
     ownerId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     helperIds: {

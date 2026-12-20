@@ -1,14 +1,14 @@
 import express from "express";
 import mongoose from "mongoose";
 import { z } from "zod";
+import CareNote from "../models/CareNote.js";
 import Task from "../models/Task.js";
 import { validate } from "../middleware/validate.js";
 import { requireAuth } from "../middleware/auth.js";
 import { authorizeParent, requireOwner } from "../middleware/authorizeParent.js";
+import { nextDailyDueAt } from "../utils/schedule.js";
 
 const router = express.Router();
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const createTaskSchema = z.object({
   title: z.string().trim().min(1),
@@ -31,6 +31,11 @@ const updateTaskSchema = z
   .refine((data) => Object.keys(data).length > 0, {
     message: "At least one field is required",
   });
+
+const snoozeTaskSchema = z.object({
+  minutes: z.union([z.literal(30), z.literal(60)]).optional(),
+  reason: z.string().trim().max(500).optional(),
+});
 
 router.use(requireAuth);
 
@@ -134,6 +139,61 @@ router.delete(
 );
 
 router.patch(
+  "/:parentId/tasks/:taskId/snooze",
+  authorizeParent,
+  validate(snoozeTaskSchema),
+  async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.taskId)) {
+      return res.status(400).json({ error: "Invalid task id" });
+    }
+
+    const existing = await Task.findOne({
+      _id: req.params.taskId,
+      parentId: req.parent._id,
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: "Task not found" });
+    }
+
+    if (existing.status !== "pending") {
+      return res.status(400).json({ error: "Only pending tasks can be snoozed" });
+    }
+
+    const minutes = req.body.minutes ?? 30;
+    const reason = req.body.reason || "";
+    const snoozed = await Task.findOneAndUpdate(
+      {
+        _id: existing._id,
+        parentId: req.parent._id,
+        status: "pending",
+      },
+      {
+        $set: {
+          dueAt: new Date(existing.dueAt.getTime() + minutes * 60 * 1000),
+        },
+      },
+      { returnDocument: "after" }
+    );
+
+    if (!snoozed) {
+      return res.status(409).json({ error: "Task is no longer pending" });
+    }
+
+    const note = await CareNote.create({
+      parentId: req.parent._id,
+      authorId: req.user.id,
+      body: `${req.user.name} (${req.user.role}) snoozed "${
+        existing.title
+      }" for ${minutes} minutes.${reason ? ` Reason: ${reason}` : ""}`,
+    });
+    await note.populate("authorId", "name role");
+
+    res.json({ task: snoozed, note });
+  }
+);
+
+router.patch(
   "/:parentId/tasks/:taskId/complete",
   authorizeParent,
   validate(completeTaskSchema),
@@ -179,7 +239,7 @@ router.patch(
         parentId: task.parentId,
         title: task.title,
         type: task.type,
-        dueAt: new Date(task.dueAt.getTime() + DAY_MS),
+        dueAt: nextDailyDueAt(task.dueAt, req.parent.timezone),
         status: "pending",
         repeatDaily: true,
       });

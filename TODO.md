@@ -6,10 +6,10 @@
 | --- | --- | --- | --- |
 | Phase 1: Reliability & Security Hardening | 100% | ██████████ | 4/4 |
 | Phase 2: Essential CRUD & Usability | 100% | ██████████ | 6/6 |
-| Phase 3: Better Scheduling & Timezones | 0% | ░░░░░░░░░░ | 0/4 |
+| Phase 3: Better Scheduling & Timezones | 100% | ██████████ | 4/4 |
 | Phase 4: Proactive Alerts & Standout Features | 0% | ░░░░░░░░░░ | 0/5 |
 | Phase 5: Auth Upgrade | 0% | ░░░░░░░░░░ | 0/2 |
-| **Overall** | **48%** | **█████░░░░░** | **10/21** |
+| **Overall** | **67%** | **███████░░░** | **14/21** |
 
 ---
 
@@ -28,10 +28,10 @@
 - [x] **Verify**: `cd server && npm test && cd ../client && npm run build`.
 
 ## Phase 3: Better Scheduling & Timezones
-- [ ] **Parent timezone support**: Add optional IANA `timezone` field (default `Asia/Kolkata` or `UTC`) to the Parent model.
-- [ ] **Timezone-aware daily repeats**: Compute next occurrence in the parent's local wall-clock time instead of raw `+24h` UTC.
-- [ ] **One-tap snooze**: Let helpers snooze an upcoming task by 30/60 minutes and auto-log a brief care note.
-- [ ] **Verify**: Add unit tests for repeat rollover and snooze logic.
+- [x] **Parent timezone support**: Add optional IANA `timezone` field (default `Asia/Kolkata` or `UTC`) to the Parent model.
+- [x] **Timezone-aware daily repeats**: Compute next occurrence in the parent's local wall-clock time instead of raw `+24h` UTC.
+- [x] **One-tap snooze**: Let helpers snooze an upcoming task by 30/60 minutes and auto-log a brief care note.
+- [x] **Verify**: Add unit tests for repeat rollover and snooze logic.
 
 ## Phase 4: Proactive Alerts & Standout Features
 - [ ] **Adherence summary chart**: Add a 7-day / 30-day completion rate view using a lightweight chart (e.g., Recharts).

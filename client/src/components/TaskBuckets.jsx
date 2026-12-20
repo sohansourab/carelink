@@ -34,11 +34,13 @@ export default function TaskBuckets({
   onComplete,
   onUpdate,
   onDelete,
+  onSnooze,
   canManage = false,
 }) {
   const [notes, setNotes] = useState({});
   const [busyTaskId, setBusyTaskId] = useState("");
   const [busyActionId, setBusyActionId] = useState("");
+  const [snoozeKey, setSnoozeKey] = useState("");
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
   const [editingId, setEditingId] = useState("");
@@ -59,6 +61,19 @@ export default function TaskBuckets({
       setError(err.message);
     } finally {
       setBusyTaskId("");
+    }
+  }
+
+  async function handleSnooze(taskId, minutes) {
+    setError("");
+    const key = `${taskId}:${minutes}`;
+    setSnoozeKey(key);
+    try {
+      await onSnooze(taskId, minutes);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSnoozeKey("");
     }
   }
 
@@ -326,6 +341,32 @@ export default function TaskBuckets({
                                 disabled={isBusy}
                               >
                                 {isBusy ? "Saving..." : "Mark done"}
+                              </button>
+                            </div>
+                          )}
+
+                          {task.status === "pending" && onSnooze && (
+                            <div className="snooze-row">
+                              <span className="muted small">Snooze:</span>
+                              <button
+                                type="button"
+                                className="btn btn-small btn-secondary"
+                                onClick={() => handleSnooze(task._id, 30)}
+                                disabled={Boolean(snoozeKey)}
+                              >
+                                {snoozeKey === `${task._id}:30`
+                                  ? "Snoozing..."
+                                  : "Snooze +30m"}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-small btn-secondary"
+                                onClick={() => handleSnooze(task._id, 60)}
+                                disabled={Boolean(snoozeKey)}
+                              >
+                                {snoozeKey === `${task._id}:60`
+                                  ? "Snoozing..."
+                                  : "Snooze +1h"}
                               </button>
                             </div>
                           )}

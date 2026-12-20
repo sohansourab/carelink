@@ -41,6 +41,7 @@ export default function OwnerDashboard({ user, onLogout }) {
     completeTask,
     editTask,
     removeTask,
+    snoozeTask,
     addNote,
     editNote,
     removeNote,
@@ -293,9 +294,10 @@ export default function OwnerDashboard({ user, onLogout }) {
                 <section className="card parent-heading">
                   <div>
                     <h2>{selectedParent.name}</h2>
-                    {selectedParent.age != null && (
-                      <p className="muted small">Age {selectedParent.age}</p>
-                    )}
+                    <p className="muted small">
+                      {selectedParent.age != null && <>Age {selectedParent.age} · </>}
+                      Timezone {selectedParent.timezone || "UTC"}
+                    </p>
                   </div>
                   <button
                     type="button"
@@ -504,6 +506,7 @@ export default function OwnerDashboard({ user, onLogout }) {
                       onComplete={completeTask}
                       onUpdate={editTask}
                       onDelete={removeTask}
+                      onSnooze={snoozeTask}
                       canManage
                     />
                     <NotesTimeline

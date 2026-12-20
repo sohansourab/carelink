@@ -6,6 +6,7 @@ import {
   deleteTask as deleteTaskRequest,
   getDashboard,
   listNotes,
+  snoozeTask as snoozeTaskRequest,
   updateNote as updateNoteRequest,
   updateTask as updateTaskRequest,
 } from "../api/client";
@@ -112,6 +113,26 @@ export function useParentData(parentId) {
     return data;
   }
 
+  async function refreshNotes() {
+    const response = await listNotes(parentId, { limit: NOTES_PAGE_SIZE });
+    const {
+      notes: freshNotes,
+      hasMore,
+      page,
+    } = normalizeNotesResponse(response);
+    setState((prev) =>
+      prev.parentId === parentId
+        ? {
+            ...prev,
+            notes: freshNotes,
+            notesHasMore: hasMore,
+            notesPage: page,
+          }
+        : prev
+    );
+    return freshNotes;
+  }
+
   async function completeTask(taskId, note) {
     // Ignore while another completion is still in flight.
     if (completingTaskRef.current) return;
@@ -133,6 +154,13 @@ export function useParentData(parentId) {
   async function removeTask(taskId) {
     await deleteTaskRequest(parentId, taskId);
     await refreshDashboard();
+  }
+
+  async function snoozeTask(taskId, minutes = 30, reason) {
+    const payload = { minutes };
+    if (reason?.trim()) payload.reason = reason.trim();
+    await snoozeTaskRequest(parentId, taskId, payload);
+    await Promise.all([refreshDashboard(), refreshNotes()]);
   }
 
   async function addNote(body) {
@@ -222,6 +250,7 @@ export function useParentData(parentId) {
     addNote,
     editTask,
     removeTask,
+    snoozeTask,
     editNote,
     removeNote,
     hasMoreNotes: notesHasMore,
