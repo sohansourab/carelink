@@ -1,8 +1,9 @@
 <div align="center">
 
 # CareLink
+![CareLink](https://github.com/sohansourab/carelink/blob/main/logo.png)
 
-**Family care coordination for aging parents**
+## **Family care coordination for aging parents**
 
 Owners manage parent profiles, assign helpers, schedule medicine and doctor tasks, and share care notes. Helpers see only the parents assigned to them, mark tasks done, and contribute to the shared timeline.
 
