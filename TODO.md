@@ -4,10 +4,10 @@
 ---
 
 ## Phase 1: Reliability & Security Hardening (Zero UI Disruption)
-- [ ] **Atomic repeating-task completion** (`server/src/routes/tasks.js`): Replace the non-atomic `wasPending` check with an atomic `findOneAndUpdate({ _id, status: "pending" }, ...)` so concurrent double-clicks cannot spawn duplicate next-day tasks. Add a Vitest concurrency test.
-- [ ] **Tighten `authorizeParent` guard** (`server/src/middleware/authorizeParent.js`): Validate `isValidObjectId(req.user.id)`, drop the `req.params.id` fallback if unused, and standardize `404` vs `403` behavior.
-- [ ] **Auth rate limiting**: Add `express-rate-limit` to `/api/auth/login` and `/api/auth/register`.
-- [ ] **Verify**: `cd server && npm test` (all 17+ tests passing).
+- [x] **Atomic repeating-task completion** (`server/src/routes/tasks.js`): Replace the non-atomic `wasPending` check with an atomic `findOneAndUpdate({ _id, status: "pending" }, ...)` so concurrent double-clicks cannot spawn duplicate next-day tasks. Add a Vitest concurrency test.
+- [x] **Tighten `authorizeParent` guard** (`server/src/middleware/authorizeParent.js`): Validate `isValidObjectId(req.user.id)`, drop the `req.params.id` fallback if unused, and standardize `404` vs `403` behavior.
+- [x] **Auth rate limiting**: Add `express-rate-limit` to `/api/auth/login` and `/api/auth/register`.
+- [x] **Verify**: `cd server && npm test` (all 17+ tests passing).
 
 ## Phase 2: Essential CRUD & Usability (Additive Endpoints)
 - [ ] **Unassign helper** (Owner only): Add `DELETE /api/parents/:parentId/helpers/:helperId` and a remove button next to assigned helpers.

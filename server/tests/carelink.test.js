@@ -336,6 +336,41 @@ describe("Tasks and dashboard", () => {
     const count = await Task.countDocuments({ parentId: parent._id, title: task.title });
     expect(count).toBe(2);
   });
+
+  it("creates exactly one next-day copy under concurrent repeating-task completion", async () => {
+    const { owner, helper } = await setup();
+    const parent = await createParentFor(owner.token);
+    await assignHelper(owner.token, parent._id, helper.user.email);
+
+    const createRes = await createTask(owner.token, parent._id, {
+      title: "Concurrent daily medicine",
+      type: "medicine",
+      dueAt: new Date(Date.now() + HOUR).toISOString(),
+      repeatDaily: true,
+    });
+    const task = createRes.body;
+    const completeUrl = `/api/parents/${parent._id}/tasks/${task._id}/complete`;
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, (_, i) =>
+        request(app)
+          .patch(completeUrl)
+          .set(auth(helper.token))
+          .send({ note: `Tap ${i}` })
+      )
+    );
+
+    expect(responses.every((res) => res.status === 200)).toBe(true);
+    expect(responses.filter((res) => res.body.nextTask !== null)).toHaveLength(1);
+    expect(responses.filter((res) => res.body.nextTask === null)).toHaveLength(4);
+    expect(responses.every((res) => res.body.task.status === "completed")).toBe(true);
+
+    const count = await Task.countDocuments({
+      parentId: parent._id,
+      title: "Concurrent daily medicine",
+    });
+    expect(count).toBe(2);
+  });
 });
 
 describe("Care notes", () => {

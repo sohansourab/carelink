@@ -2,7 +2,13 @@ import mongoose from "mongoose";
 import Parent from "../models/Parent.js";
 
 export async function authorizeParent(req, res, next) {
-  const parentId = req.params.parentId || req.params.id;
+  const userId = req.user?.id;
+
+  if (!mongoose.isValidObjectId(userId)) {
+    return res.status(401).json({ error: "Invalid user id" });
+  }
+
+  const parentId = req.params.parentId;
 
   if (!mongoose.isValidObjectId(parentId)) {
     return res.status(400).json({ error: "Invalid parent id" });
@@ -14,7 +20,6 @@ export async function authorizeParent(req, res, next) {
     return res.status(404).json({ error: "Parent not found" });
   }
 
-  const userId = req.user?.id;
   const isOwner = parent.ownerId.toString() === userId;
   const isHelper = parent.helperIds.some((id) => id.toString() === userId);
 

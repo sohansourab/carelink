@@ -80,26 +80,39 @@ router.patch(
       return res.status(400).json({ error: "Invalid task id" });
     }
 
-    const task = await Task.findOne({
-      _id: req.params.taskId,
-      parentId: req.parent._id,
-    });
+    const task = await Task.findOneAndUpdate(
+      {
+        _id: req.params.taskId,
+        parentId: req.parent._id,
+        status: "pending",
+      },
+      {
+        $set: {
+          status: "completed",
+          completedAt: new Date(),
+          completedBy: req.user.id,
+          completionNote: req.body.note?.trim() || "",
+        },
+      },
+      { returnDocument: "after" }
+    );
 
     if (!task) {
-      return res.status(404).json({ error: "Task not found" });
+      const existing = await Task.findOne({
+        _id: req.params.taskId,
+        parentId: req.parent._id,
+      });
+
+      if (!existing) {
+        return res.status(404).json({ error: "Task not found" });
+      }
+
+      return res.json({ task: existing, nextTask: null });
     }
-
-    const wasPending = task.status === "pending";
-
-    task.status = "completed";
-    task.completedAt = new Date();
-    task.completedBy = req.user.id;
-    task.completionNote = req.body.note?.trim() || "";
-    await task.save();
 
     let nextTask = null;
 
-    if (wasPending && task.repeatDaily) {
+    if (task.repeatDaily) {
       nextTask = await Task.create({
         parentId: task.parentId,
         title: task.title,

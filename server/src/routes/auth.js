@@ -5,6 +5,7 @@ import { z } from "zod";
 import User from "../models/User.js";
 import { validate } from "../middleware/validate.js";
 import { requireAuth } from "../middleware/auth.js";
+import { authRateLimiter } from "../middleware/rateLimit.js";
 
 const router = express.Router();
 
@@ -34,7 +35,7 @@ function publicUser(user) {
   return { id: user._id, name: user.name, email: user.email, role: user.role };
 }
 
-router.post("/register", validate(registerSchema), async (req, res) => {
+router.post("/register", authRateLimiter, validate(registerSchema), async (req, res) => {
   const { name, email, password, role } = req.body;
 
   const existing = await User.findOne({ email });
@@ -48,7 +49,7 @@ router.post("/register", validate(registerSchema), async (req, res) => {
   res.status(201).json({ token: signToken(user), user: publicUser(user) });
 });
 
-router.post("/login", validate(loginSchema), async (req, res) => {
+router.post("/login", authRateLimiter, validate(loginSchema), async (req, res) => {
   const { email, password } = req.body;
 
   const user = await User.findOne({ email });
