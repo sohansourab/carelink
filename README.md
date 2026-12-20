@@ -45,7 +45,7 @@ Owners manage parent profiles, assign helpers, schedule medicine and doctor task
 ## Screenshots
 
 ### Live App
-![CareLink Live Application](https://github.com/sohansourab/carelink/blob/main/live.png?raw=true)
+![CareLink Live Application](https://github.com/sohansourab/carelink/blob/main/dashboard.png)
 
 ### Login
 ![CareLink Login](https://github.com/sohansourab/carelink/blob/main/login.png?raw=true)
