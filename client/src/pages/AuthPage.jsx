@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { login, register, TOKEN_KEY } from "../api/client";
+import PasswordInput from "../components/PasswordInput";
 
 export default function AuthPage({ onAuth, initialError = "" }) {
   const navigate = useNavigate();
@@ -116,18 +117,20 @@ export default function AuthPage({ onAuth, initialError = "" }) {
             />
           </label>
 
-          <label className="field" htmlFor="auth-password">
-            Password
-            <input
+          <div className="field">
+            <label htmlFor="auth-password">Password</label>
+            <PasswordInput
               id="auth-password"
-              type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               minLength={mode === "register" ? 6 : undefined}
               disabled={submitting}
               required
+              autoComplete={
+                mode === "register" ? "new-password" : "current-password"
+              }
             />
-          </label>
+          </div>
 
           {mode === "login" && (
             <div className="auth-links">
