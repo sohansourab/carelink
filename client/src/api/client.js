@@ -49,6 +49,22 @@ export const getMe = () => apiFetch("/auth/me");
 
 export const listParents = () => apiFetch("/parents");
 
+export const getParent = (parentId) => apiFetch(`/parents/${parentId}`);
+
+export const getAdherence = (parentId, days = 7) =>
+  apiFetch(`/parents/${parentId}/adherence?days=${days}`);
+
+export const createInvite = (parentId, data = {}) =>
+  apiFetch(`/parents/${parentId}/invites`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+
+export const previewInvite = (token) => apiFetch(`/invites/${token}`);
+
+export const acceptInvite = (token) =>
+  apiFetch(`/invites/${token}/accept`, { method: "POST" });
+
 export const createParent = (data) =>
   apiFetch("/parents", { method: "POST", body: JSON.stringify(data) });
 

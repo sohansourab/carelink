@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { getMe, TOKEN_KEY, USER_KEY } from "./api/client";
+import DoctorSummary from "./components/DoctorSummary";
 import AuthPage from "./pages/AuthPage";
 import HelperDashboard from "./pages/HelperDashboard";
+import InviteAcceptPage from "./pages/InviteAcceptPage";
 import LandingPage from "./pages/LandingPage";
 import OwnerDashboard from "./pages/OwnerDashboard";
 
@@ -70,6 +72,14 @@ export default function App() {
               <AuthPage onAuth={handleAuth} initialError={sessionError} />
             )
           }
+        />
+        <Route
+          path="/invite/:token"
+          element={<InviteAcceptPage user={user} />}
+        />
+        <Route
+          path="/parents/:parentId/summary"
+          element={user ? <DoctorSummary /> : <Navigate to="/login" replace />}
         />
         <Route
           path="/"

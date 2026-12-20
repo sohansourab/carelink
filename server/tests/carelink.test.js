@@ -1,4 +1,4 @@
-import { beforeAll, afterAll, afterEach, describe, it, expect } from "vitest";
+import { beforeAll, afterAll, afterEach, describe, it, expect, vi } from "vitest";
 import request from "supertest";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
@@ -7,6 +7,9 @@ import User from "../src/models/User.js";
 import Parent from "../src/models/Parent.js";
 import Task from "../src/models/Task.js";
 import CareNote from "../src/models/CareNote.js";
+import HelperInvite from "../src/models/HelperInvite.js";
+import { checkMissedTasksAndNotify } from "../src/jobs/missedTaskAlerts.js";
+import { getDateKeyInTimeZone } from "../src/utils/schedule.js";
 
 let mongoServer;
 
@@ -29,6 +32,7 @@ afterEach(async () => {
     Parent.deleteMany({}),
     Task.deleteMany({}),
     CareNote.deleteMany({}),
+    HelperInvite.deleteMany({}),
   ]);
 });
 
@@ -893,5 +897,361 @@ describe("Phase 3 scheduling and timezones", () => {
       .set(auth(helper.token))
       .send({ minutes: 30 });
     expect(snoozeCompleted.status).toBe(400);
+  });
+});
+
+describe("Phase 4 adherence, refills, invites, and alerts", () => {
+  it("returns 7-day and 30-day adherence summaries in the parent timezone", async () => {
+    const { owner, helper, outsider } = await setup();
+    const parent = await createParentFor(owner.token, {
+      timezone: "Asia/Kolkata",
+    });
+    await assignHelper(owner.token, parent._id, helper.user.email);
+
+    const now = Date.now();
+    const completedTask = await createTask(owner.token, parent._id, {
+      title: "Completed medicine",
+      type: "medicine",
+      dueAt: new Date(now - HOUR).toISOString(),
+    });
+    const completeRes = await request(app)
+      .patch(
+        `/api/parents/${parent._id}/tasks/${completedTask.body._id}/complete`
+      )
+      .set(auth(owner.token))
+      .send({});
+    expect(completeRes.status).toBe(200);
+
+    await createTask(owner.token, parent._id, {
+      title: "Missed doctor visit",
+      type: "doctor",
+      dueAt: new Date(now - 2 * HOUR).toISOString(),
+    });
+    await createTask(owner.token, parent._id, {
+      title: "Future task",
+      type: "doctor",
+      dueAt: new Date(now + 2 * HOUR).toISOString(),
+    });
+
+    const seven = await request(app)
+      .get(`/api/parents/${parent._id}/adherence?days=7`)
+      .set(auth(helper.token));
+    expect(seven.status).toBe(200);
+    expect(seven.body.days).toBe(7);
+    expect(seven.body.timezone).toBe("Asia/Kolkata");
+    expect(seven.body.daily).toHaveLength(7);
+    expect(seven.body.daily.at(-1).date).toBe(
+      getDateKeyInTimeZone(new Date(), "Asia/Kolkata")
+    );
+    expect(
+      seven.body.daily.reduce(
+        (acc, day) => ({
+          completed: acc.completed + day.completed,
+          missed: acc.missed + day.missed,
+          total: acc.total + day.total,
+        }),
+        { completed: 0, missed: 0, total: 0 }
+      )
+    ).toEqual({ completed: 1, missed: 1, total: 2 });
+    expect(seven.body.completionRate).toBe(0.5);
+    expect(seven.body.totals).toEqual({ completed: 1, missed: 1, total: 2 });
+
+    const thirty = await request(app)
+      .get(`/api/parents/${parent._id}/adherence?days=30`)
+      .set(auth(owner.token));
+    expect(thirty.status).toBe(200);
+    expect(thirty.body.daily).toHaveLength(30);
+    expect(thirty.body.completionRate).toBe(0.5);
+
+    const defaulted = await request(app)
+      .get(`/api/parents/${parent._id}/adherence`)
+      .set(auth(owner.token));
+    expect(defaulted.status).toBe(200);
+    expect(defaulted.body.days).toBe(7);
+
+    const outsiderRes = await request(app)
+      .get(`/api/parents/${parent._id}/adherence?days=7`)
+      .set(auth(outsider.token));
+    expect(outsiderRes.status).toBe(403);
+
+    const invalidDays = await request(app)
+      .get(`/api/parents/${parent._id}/adherence?days=14`)
+      .set(auth(owner.token));
+    expect(invalidDays.status).toBe(400);
+  });
+
+  it("tracks medication refill counts and exposes lowStock on the dashboard", async () => {
+    const { owner, helper } = await setup();
+    const parent = await createParentFor(owner.token);
+    await assignHelper(owner.token, parent._id, helper.user.email);
+
+    const repeatingRes = await createTask(owner.token, parent._id, {
+      title: "Repeating pills",
+      type: "medicine",
+      dueAt: new Date(Date.now() + 2 * HOUR).toISOString(),
+      repeatDaily: true,
+      pillCount: 5,
+      refillThreshold: 2,
+    });
+    expect(repeatingRes.status).toBe(201);
+    expect(repeatingRes.body.pillCount).toBe(5);
+    expect(repeatingRes.body.refillThreshold).toBe(2);
+
+    const completedRepeating = await request(app)
+      .patch(
+        `/api/parents/${parent._id}/tasks/${repeatingRes.body._id}/complete`
+      )
+      .set(auth(helper.token))
+      .send({});
+    expect(completedRepeating.status).toBe(200);
+    expect(completedRepeating.body.task.pillCount).toBe(5);
+    expect(completedRepeating.body.nextTask.pillCount).toBe(4);
+    expect(completedRepeating.body.nextTask.refillThreshold).toBe(2);
+
+    const nextTaskId = completedRepeating.body.nextTask._id;
+
+    const nonRepeatingRes = await createTask(owner.token, parent._id, {
+      title: "Single pill",
+      type: "medicine",
+      dueAt: new Date(Date.now() - HOUR).toISOString(),
+      pillCount: 1,
+      refillThreshold: 0,
+    });
+    const completedSingle = await request(app)
+      .patch(
+        `/api/parents/${parent._id}/tasks/${nonRepeatingRes.body._id}/complete`
+      )
+      .set(auth(owner.token))
+      .send({});
+    expect(completedSingle.status).toBe(200);
+    expect(completedSingle.body.task.pillCount).toBe(0);
+    expect(completedSingle.body.nextTask).toBeNull();
+
+    const emptyRepeatingRes = await createTask(owner.token, parent._id, {
+      title: "Empty bottle",
+      type: "medicine",
+      dueAt: new Date(Date.now() + 4 * HOUR).toISOString(),
+      repeatDaily: true,
+      pillCount: 0,
+    });
+    const completedEmpty = await request(app)
+      .patch(
+        `/api/parents/${parent._id}/tasks/${emptyRepeatingRes.body._id}/complete`
+      )
+      .set(auth(owner.token))
+      .send({});
+    expect(completedEmpty.status).toBe(200);
+    expect(completedEmpty.body.nextTask.pillCount).toBe(0);
+
+    const patched = await request(app)
+      .patch(`/api/parents/${parent._id}/tasks/${nextTaskId}`)
+      .set(auth(owner.token))
+      .send({ pillCount: 2, refillThreshold: 2 });
+    expect(patched.status).toBe(200);
+    expect(patched.body.pillCount).toBe(2);
+
+    const dashboard = await request(app)
+      .get(`/api/parents/${parent._id}/dashboard`)
+      .set(auth(owner.token));
+    expect(dashboard.status).toBe(200);
+
+    const upcomingLow = dashboard.body.tasks.upcoming.find(
+      (task) => task._id === nextTaskId
+    );
+    expect(upcomingLow.lowStock).toBe(true);
+
+    const completedLow = dashboard.body.tasks.completed.find(
+      (task) => task._id === nonRepeatingRes.body._id
+    );
+    expect(completedLow.pillCount).toBe(0);
+    expect(completedLow.lowStock).toBe(true);
+
+    const completedNotLow = dashboard.body.tasks.completed.find(
+      (task) => task._id === repeatingRes.body._id
+    );
+    expect(completedNotLow.lowStock).toBe(false);
+
+    const invalidCreate = await createTask(owner.token, parent._id, {
+      title: "Bad pills",
+      type: "medicine",
+      dueAt: new Date(Date.now() + HOUR).toISOString(),
+      pillCount: -1,
+    });
+    expect(invalidCreate.status).toBe(400);
+
+    const invalidFloat = await createTask(owner.token, parent._id, {
+      title: "Float pills",
+      type: "medicine",
+      dueAt: new Date(Date.now() + HOUR).toISOString(),
+      pillCount: 1.5,
+    });
+    expect(invalidFloat.status).toBe(400);
+
+    const invalidPatch = await request(app)
+      .patch(`/api/parents/${parent._id}/tasks/${nextTaskId}`)
+      .set(auth(owner.token))
+      .send({ refillThreshold: -1 });
+    expect(invalidPatch.status).toBe(400);
+  });
+
+  it("creates, previews, accepts, and rejects expired or reused helper invites", async () => {
+    const { owner, helper, outsider } = await setup();
+    const parent = await createParentFor(owner.token);
+    await assignHelper(owner.token, parent._id, helper.user.email);
+
+    const helperCreate = await request(app)
+      .post(`/api/parents/${parent._id}/invites`)
+      .set(auth(helper.token))
+      .send({});
+    expect(helperCreate.status).toBe(403);
+
+    const invalidEmail = await request(app)
+      .post(`/api/parents/${parent._id}/invites`)
+      .set(auth(owner.token))
+      .send({ email: "not-an-email" });
+    expect(invalidEmail.status).toBe(400);
+
+    const created = await request(app)
+      .post(`/api/parents/${parent._id}/invites`)
+      .set(auth(owner.token))
+      .send({ email: outsider.user.email });
+    expect(created.status).toBe(201);
+    expect(created.body.token).toMatch(/^[a-f0-9]{48}$/);
+    expect(new Date(created.body.expiresAt).getTime()).toBeGreaterThan(
+      Date.now() + 47 * HOUR
+    );
+
+    const preview = await request(app).get(`/api/invites/${created.body.token}`);
+    expect(preview.status).toBe(200);
+    expect(preview.body).toMatchObject({
+      valid: true,
+      status: "valid",
+      parentName: "Margaret",
+    });
+    expect(preview.body.createdBy).toBeUndefined();
+    expect(preview.body.usedAt).toBeUndefined();
+
+    const ownerAccept = await request(app)
+      .post(`/api/invites/${created.body.token}/accept`)
+      .set(auth(owner.token));
+    expect(ownerAccept.status).toBe(403);
+
+    const accepted = await request(app)
+      .post(`/api/invites/${created.body.token}/accept`)
+      .set(auth(outsider.token));
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.parent.helperIds).toContain(outsider.user.id);
+
+    const linkedParent = await request(app)
+      .get(`/api/parents/${parent._id}`)
+      .set(auth(owner.token));
+    expect(linkedParent.body.helperIds.map((item) => item._id)).toContain(
+      outsider.user.id
+    );
+
+    const usedPreview = await request(app).get(
+      `/api/invites/${created.body.token}`
+    );
+    expect(usedPreview.body).toMatchObject({
+      valid: false,
+      status: "used",
+    });
+
+    const reused = await request(app)
+      .post(`/api/invites/${created.body.token}/accept`)
+      .set(auth(outsider.token));
+    expect(reused.status).toBe(400);
+
+    const expiring = await request(app)
+      .post(`/api/parents/${parent._id}/invites`)
+      .set(auth(owner.token))
+      .send({});
+    expect(expiring.status).toBe(201);
+    await HelperInvite.findOneAndUpdate(
+      { token: expiring.body.token },
+      { expiresAt: new Date(Date.now() - 1000) }
+    );
+
+    const expiredPreview = await request(app).get(
+      `/api/invites/${expiring.body.token}`
+    );
+    expect(expiredPreview.body).toMatchObject({
+      valid: false,
+      status: "expired",
+    });
+
+    const expiredAccept = await request(app)
+      .post(`/api/invites/${expiring.body.token}/accept`)
+      .set(auth(helper.token));
+    expect(expiredAccept.status).toBe(400);
+
+    const missingPreview = await request(app).get(
+      "/api/invites/does-not-exist"
+    );
+    expect(missingPreview.status).toBe(404);
+  });
+
+  it("checks missed tasks and sends structured alerts to a pluggable notifier", async () => {
+    const { owner } = await setup();
+    const parentA = await createParentFor(owner.token, { name: "Parent A" });
+    const parentB = await createParentFor(owner.token, { name: "Parent B" });
+    const now = new Date();
+
+    await Task.create([
+      {
+        parentId: parentA._id,
+        title: "Overdue A1",
+        type: "medicine",
+        dueAt: new Date(now.getTime() - 2 * HOUR),
+        status: "pending",
+      },
+      {
+        parentId: parentA._id,
+        title: "Overdue A2",
+        type: "doctor",
+        dueAt: new Date(now.getTime() - HOUR),
+        status: "pending",
+      },
+      {
+        parentId: parentA._id,
+        title: "Future A",
+        type: "doctor",
+        dueAt: new Date(now.getTime() + HOUR),
+        status: "pending",
+      },
+      {
+        parentId: parentA._id,
+        title: "Done A",
+        type: "medicine",
+        dueAt: new Date(now.getTime() - 3 * HOUR),
+        status: "completed",
+      },
+      {
+        parentId: parentB._id,
+        title: "Overdue B",
+        type: "medicine",
+        dueAt: new Date(now.getTime() - HOUR),
+        status: "pending",
+      },
+    ]);
+
+    const notifier = vi.fn(async () => {});
+    const result = await checkMissedTasksAndNotify({ now, notifier });
+
+    expect(notifier).toHaveBeenCalledTimes(2);
+    expect(result.overdueTasks).toBe(3);
+    expect(result.parentsNotified).toBe(2);
+
+    const alertsByParent = Object.fromEntries(
+      notifier.mock.calls.map(([alert]) => [alert.parentName, alert])
+    );
+    expect(alertsByParent["Parent A"].taskCount).toBe(2);
+    expect(alertsByParent["Parent A"].tasks.map((task) => task.title)).toEqual([
+      "Overdue A1",
+      "Overdue A2",
+    ]);
+    expect(alertsByParent["Parent B"].taskCount).toBe(1);
+    expect(alertsByParent["Parent B"].tasks[0].title).toBe("Overdue B");
+    expect(alertsByParent["Parent A"].timezone).toBe("UTC");
   });
 });

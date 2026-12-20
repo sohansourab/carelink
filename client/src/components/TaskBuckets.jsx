@@ -49,6 +49,8 @@ export default function TaskBuckets({
     type: "medicine",
     dueAt: "",
     repeatDaily: false,
+    pillCount: "",
+    refillThreshold: "",
   });
 
   async function handleDone(taskId) {
@@ -85,6 +87,9 @@ export default function TaskBuckets({
       type: task.type || "medicine",
       dueAt: toDateTimeLocal(task.dueAt),
       repeatDaily: Boolean(task.repeatDaily),
+      pillCount: task.pillCount != null ? String(task.pillCount) : "",
+      refillThreshold:
+        task.refillThreshold != null ? String(task.refillThreshold) : "",
     });
   }
 
@@ -108,14 +113,32 @@ export default function TaskBuckets({
       return;
     }
 
+    const payload = {
+      title: editForm.title.trim(),
+      type: editForm.type,
+      dueAt: due.toISOString(),
+      repeatDaily: editForm.repeatDaily,
+    };
+
+    if (editForm.type === "medicine") {
+      for (const [field, label] of [
+        ["pillCount", "Pill count"],
+        ["refillThreshold", "Refill threshold"],
+      ]) {
+        const raw = editForm[field].trim();
+        if (raw === "") continue;
+        const numericValue = Number(raw);
+        if (!Number.isInteger(numericValue) || numericValue < 0) {
+          setError(`${label} must be a non-negative whole number.`);
+          return;
+        }
+        payload[field] = numericValue;
+      }
+    }
+
     setBusyActionId(taskId);
     try {
-      await onUpdate(taskId, {
-        title: editForm.title.trim(),
-        type: editForm.type,
-        dueAt: due.toISOString(),
-        repeatDaily: editForm.repeatDaily,
-      });
+      await onUpdate(taskId, payload);
       setEditingId("");
     } catch (err) {
       setError(err.message);
@@ -248,6 +271,45 @@ export default function TaskBuckets({
                                 required
                               />
                             </label>
+
+                            {editForm.type === "medicine" && (
+                              <>
+                                <label className="field">
+                                  Pill count <span className="muted">(optional)</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    value={editForm.pillCount}
+                                    onChange={(event) =>
+                                      setEditForm((prev) => ({
+                                        ...prev,
+                                        pillCount: event.target.value,
+                                      }))
+                                    }
+                                    disabled={isActionBusy}
+                                  />
+                                </label>
+
+                                <label className="field">
+                                  Refill threshold{" "}
+                                  <span className="muted">(optional)</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    value={editForm.refillThreshold}
+                                    onChange={(event) =>
+                                      setEditForm((prev) => ({
+                                        ...prev,
+                                        refillThreshold: event.target.value,
+                                      }))
+                                    }
+                                    disabled={isActionBusy}
+                                  />
+                                </label>
+                              </>
+                            )}
                           </div>
 
                           <div className="task-form-footer">
@@ -289,14 +351,34 @@ export default function TaskBuckets({
                         <>
                           <div className="task-top">
                             <strong>{task.title}</strong>
-                            <span className={`badge badge-${task.type}`}>
-                              {task.type}
-                            </span>
+                            <div className="task-badges">
+                              {task.type === "medicine" &&
+                                (task.lowStock ||
+                                  (typeof task.pillCount === "number" &&
+                                    typeof task.refillThreshold === "number" &&
+                                    task.pillCount <= task.refillThreshold)) && (
+                                  <span className="badge badge-low-stock">
+                                    Low Stock
+                                  </span>
+                                )}
+                              <span className={`badge badge-${task.type}`}>
+                                {task.type}
+                              </span>
+                            </div>
                           </div>
 
                           <p className="task-meta">
                             Due {formatDateTime(task.dueAt)}
                           </p>
+
+                          {typeof task.pillCount === "number" && (
+                            <p className="task-meta">
+                              Pills left: {task.pillCount}
+                              {typeof task.refillThreshold === "number"
+                                ? ` · Refill at ${task.refillThreshold}`
+                                : ""}
+                            </p>
+                          )}
 
                           {task.repeatDaily && (
                             <p className="task-meta repeat-indicator">

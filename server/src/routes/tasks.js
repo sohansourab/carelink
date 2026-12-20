@@ -15,6 +15,8 @@ const createTaskSchema = z.object({
   type: z.enum(["medicine", "doctor"]),
   dueAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
   repeatDaily: z.boolean().optional(),
+  pillCount: z.number().int().min(0).optional(),
+  refillThreshold: z.number().int().min(0).optional(),
 });
 
 const completeTaskSchema = z.object({
@@ -27,6 +29,8 @@ const updateTaskSchema = z
     type: z.enum(["medicine", "doctor"]).optional(),
     dueAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
     repeatDaily: z.boolean().optional(),
+    pillCount: z.number().int().min(0).optional(),
+    refillThreshold: z.number().int().min(0).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "At least one field is required",
@@ -45,7 +49,8 @@ router.post(
   requireOwner,
   validate(createTaskSchema),
   async (req, res) => {
-    const { title, type, dueAt, repeatDaily } = req.body;
+    const { title, type, dueAt, repeatDaily, pillCount, refillThreshold } =
+      req.body;
 
     const task = await Task.create({
       parentId: req.parent._id,
@@ -53,6 +58,8 @@ router.post(
       type,
       dueAt,
       repeatDaily: repeatDaily ?? false,
+      pillCount,
+      refillThreshold,
       status: "pending",
     });
 
@@ -66,13 +73,22 @@ router.get("/:parentId/dashboard", authorizeParent, async (req, res) => {
 
   const buckets = { upcoming: [], completed: [], missed: [] };
 
+  function serializeTask(task) {
+    const obj = task.toObject();
+    obj.lowStock =
+      typeof obj.pillCount === "number" &&
+      typeof obj.refillThreshold === "number" &&
+      obj.pillCount <= obj.refillThreshold;
+    return obj;
+  }
+
   for (const task of tasks) {
     if (task.status === "completed") {
-      buckets.completed.push(task);
+      buckets.completed.push(serializeTask(task));
     } else if (task.dueAt < now) {
-      buckets.missed.push(task);
+      buckets.missed.push(serializeTask(task));
     } else {
-      buckets.upcoming.push(task);
+      buckets.upcoming.push(serializeTask(task));
     }
   }
 
@@ -98,7 +114,14 @@ router.patch(
     }
 
     const update = {};
-    for (const field of ["title", "type", "dueAt", "repeatDaily"]) {
+    for (const field of [
+      "title",
+      "type",
+      "dueAt",
+      "repeatDaily",
+      "pillCount",
+      "refillThreshold",
+    ]) {
       if (req.body[field] !== undefined) update[field] = req.body[field];
     }
 
@@ -232,20 +255,48 @@ router.patch(
       return res.json({ task: existing, nextTask: null });
     }
 
+    let updatedTask = task;
     let nextTask = null;
 
     if (task.repeatDaily) {
-      nextTask = await Task.create({
+      const nextTaskData = {
         parentId: task.parentId,
         title: task.title,
         type: task.type,
         dueAt: nextDailyDueAt(task.dueAt, req.parent.timezone),
         status: "pending",
         repeatDaily: true,
-      });
+      };
+
+      if (task.pillCount !== undefined && task.pillCount !== null) {
+        nextTaskData.pillCount =
+          task.type === "medicine"
+            ? Math.max(0, task.pillCount - 1)
+            : task.pillCount;
+      }
+      if (task.refillThreshold !== undefined && task.refillThreshold !== null) {
+        nextTaskData.refillThreshold = task.refillThreshold;
+      }
+
+      nextTask = await Task.create(nextTaskData);
+    } else if (
+      task.type === "medicine" &&
+      typeof task.pillCount === "number" &&
+      task.pillCount > 0
+    ) {
+      const decremented = await Task.findOneAndUpdate(
+        {
+          _id: task._id,
+          parentId: task.parentId,
+          pillCount: { $gt: 0 },
+        },
+        { $inc: { pillCount: -1 } },
+        { returnDocument: "after" }
+      );
+      if (decremented) updatedTask = decremented;
     }
 
-    res.json({ task, nextTask });
+    res.json({ task: updatedTask, nextTask });
   }
 );
 

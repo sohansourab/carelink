@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { listParents } from "../api/client";
+import AdherenceSummary from "../components/AdherenceSummary";
 import DashboardHeader from "../components/DashboardHeader";
 import NotesTimeline from "../components/NotesTimeline";
 import TaskBuckets from "../components/TaskBuckets";
@@ -121,6 +123,12 @@ export default function HelperDashboard({ user, onLogout }) {
                         Timezone {selectedParent.timezone || "UTC"}
                       </p>
                     </div>
+                    <Link
+                      className="btn btn-small btn-secondary"
+                      to={`/parents/${selectedParent._id}/summary`}
+                    >
+                      Doctor Summary
+                    </Link>
                   </section>
 
                   <section className="card">
@@ -139,6 +147,13 @@ export default function HelperDashboard({ user, onLogout }) {
                       <p className="muted small">No emergency contacts added.</p>
                     )}
                   </section>
+
+                  <AdherenceSummary
+                    parentId={selectedParent._id}
+                    refreshKey={`${dashboard?.counts?.completed ?? 0}-${
+                      dashboard?.counts?.missed ?? 0
+                    }`}
+                  />
 
                   {loading && (
                     <div className="card">

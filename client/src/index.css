@@ -823,6 +823,275 @@ textarea {
   outline-offset: 1px;
 }
 
+/* Phase 4: adherence, refills, invites, printable summary */
+
+.parent-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.task-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.badge-low-stock {
+  border: 1px solid var(--red-border);
+  background: var(--red-soft);
+  color: #b91c1c;
+}
+
+.invite-box {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+}
+
+.invite-box .btn {
+  justify-self: start;
+}
+
+.invite-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.invite-link-row input {
+  flex: 1;
+  min-width: 180px;
+  font-size: 0.82rem;
+}
+
+.invite-page {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 1.5rem 1rem;
+}
+
+.invite-card {
+  display: grid;
+  gap: 0.85rem;
+  width: 100%;
+  max-width: 460px;
+}
+
+.invite-card h2,
+.invite-card .auth-brand {
+  margin: 0;
+}
+
+.adherence-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.adherence-header h3 {
+  margin: 0 0 0.15rem;
+}
+
+.adherence-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.adherence-rate {
+  display: grid;
+}
+
+.adherence-rate strong {
+  color: var(--primary-dark);
+  font-size: 1.8rem;
+  line-height: 1.1;
+}
+
+.adherence-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.adherence-stats strong {
+  color: var(--text);
+}
+
+.adherence-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.45rem;
+  height: 150px;
+  padding: 0.5rem 0.25rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.adherence-chart.is-dense {
+  gap: 0.2rem;
+}
+
+.adherence-day {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  min-width: 0;
+}
+
+.adherence-bar-track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.adherence-bar-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  width: 100%;
+  max-width: 22px;
+  min-height: 2px;
+  overflow: hidden;
+  border-radius: 4px 4px 0 0;
+  background: var(--surface-muted);
+}
+
+.adherence-chart.is-dense .adherence-bar-stack {
+  max-width: 12px;
+}
+
+.adherence-bar-completed {
+  background: var(--primary);
+}
+
+.adherence-bar-missed {
+  background: #f87171;
+}
+
+.adherence-day-label {
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+.adherence-legend {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.65rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.adherence-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 999px;
+}
+
+.legend-completed {
+  background: var(--primary);
+}
+
+.legend-missed {
+  background: #f87171;
+}
+
+.doctor-summary-page {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+.summary-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.summary-header .brand h1 {
+  color: var(--primary-dark);
+}
+
+.summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.summary-sheet {
+  display: grid;
+  gap: 1rem;
+}
+
+.summary-card h2 {
+  margin-bottom: 0.25rem;
+}
+
+.summary-card h3 {
+  margin-top: 1rem;
+}
+
+.summary-notes li {
+  margin-bottom: 0.5rem;
+}
+
+@media print {
+  body {
+    background: #ffffff;
+  }
+
+  .app-header,
+  .summary-header,
+  .print-hide {
+    display: none !important;
+  }
+
+  .doctor-summary-page {
+    max-width: none;
+    padding: 0;
+  }
+
+  .summary-sheet {
+    gap: 0.75rem;
+  }
+
+  .summary-card {
+    border: 1px solid #cbd5e1;
+    box-shadow: none;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
 @media (max-width: 800px) {
   .dashboard {
     padding: 1rem;

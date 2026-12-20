@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { assignHelper, createTask, listParents, removeHelper } from "../api/client";
+import { Link } from "react-router-dom";
+import {
+  assignHelper,
+  createInvite,
+  createTask,
+  listParents,
+  removeHelper,
+} from "../api/client";
+import AdherenceSummary from "../components/AdherenceSummary";
 import DashboardHeader from "../components/DashboardHeader";
 import NotesTimeline from "../components/NotesTimeline";
 import ParentForm from "../components/ParentForm";
@@ -26,9 +34,16 @@ export default function OwnerDashboard({ user, onLogout }) {
   const [taskType, setTaskType] = useState("medicine");
   const [taskDueAt, setTaskDueAt] = useState("");
   const [taskRepeatDaily, setTaskRepeatDaily] = useState(false);
+  const [taskPillCount, setTaskPillCount] = useState("");
+  const [taskRefillThreshold, setTaskRefillThreshold] = useState("");
   const [creatingTask, setCreatingTask] = useState(false);
   const [taskError, setTaskError] = useState("");
   const [taskMessage, setTaskMessage] = useState("");
+
+  const [inviteLink, setInviteLink] = useState("");
+  const [inviteCreating, setInviteCreating] = useState(false);
+  const [inviteError, setInviteError] = useState("");
+  const [inviteCopied, setInviteCopied] = useState(false);
 
   const selectedParent = parents.find((parent) => parent._id === selectedId) || null;
   const {
@@ -85,8 +100,13 @@ export default function OwnerDashboard({ user, onLogout }) {
     setTaskType("medicine");
     setTaskDueAt("");
     setTaskRepeatDaily(false);
+    setTaskPillCount("");
+    setTaskRefillThreshold("");
     setTaskError("");
     setTaskMessage("");
+    setInviteLink("");
+    setInviteError("");
+    setInviteCopied(false);
     setShowProfileForm(false);
   }, [selectedId]);
 
@@ -170,6 +190,32 @@ export default function OwnerDashboard({ user, onLogout }) {
     }
   }
 
+  async function handleCreateInvite() {
+    setInviteError("");
+    setInviteCopied(false);
+    setInviteCreating(true);
+    try {
+      const invite = await createInvite(selectedId);
+      setInviteLink(
+        `${window.location.origin}/invite/${encodeURIComponent(invite.token)}`
+      );
+    } catch (err) {
+      setInviteError(err.message);
+    } finally {
+      setInviteCreating(false);
+    }
+  }
+
+  async function handleCopyInvite() {
+    if (!inviteLink) return;
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      setInviteCopied(true);
+    } catch {
+      setInviteCopied(false);
+    }
+  }
+
   async function handleCreateTask(event) {
     event.preventDefault();
     setTaskError("");
@@ -191,18 +237,38 @@ export default function OwnerDashboard({ user, onLogout }) {
       return;
     }
 
+    const payload = {
+      title: taskTitle.trim(),
+      type: taskType,
+      dueAt: due.toISOString(),
+      repeatDaily: taskRepeatDaily,
+    };
+
+    if (taskType === "medicine") {
+      for (const [raw, field, label] of [
+        [taskPillCount, "pillCount", "Pill count"],
+        [taskRefillThreshold, "refillThreshold", "Refill threshold"],
+      ]) {
+        const value = raw.trim();
+        if (value === "") continue;
+        const numericValue = Number(value);
+        if (!Number.isInteger(numericValue) || numericValue < 0) {
+          setTaskError(`${label} must be a non-negative whole number.`);
+          return;
+        }
+        payload[field] = numericValue;
+      }
+    }
+
     setCreatingTask(true);
     try {
-      await createTask(selectedId, {
-        title: taskTitle.trim(),
-        type: taskType,
-        dueAt: due.toISOString(),
-        repeatDaily: taskRepeatDaily,
-      });
+      await createTask(selectedId, payload);
       await refreshDashboard();
       setTaskTitle("");
       setTaskDueAt("");
       setTaskRepeatDaily(false);
+      setTaskPillCount("");
+      setTaskRefillThreshold("");
       setTaskMessage("Task added.");
     } catch (err) {
       setTaskError(err.message);
@@ -299,13 +365,21 @@ export default function OwnerDashboard({ user, onLogout }) {
                       Timezone {selectedParent.timezone || "UTC"}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-small btn-secondary"
-                    onClick={() => setShowProfileForm((visible) => !visible)}
-                  >
-                    {showProfileForm ? "Close edit" : "Edit profile"}
-                  </button>
+                  <div className="parent-heading-actions">
+                    <Link
+                      className="btn btn-small btn-secondary"
+                      to={`/parents/${selectedParent._id}/summary`}
+                    >
+                      Doctor Summary
+                    </Link>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-secondary"
+                      onClick={() => setShowProfileForm((visible) => !visible)}
+                    >
+                      {showProfileForm ? "Close edit" : "Edit profile"}
+                    </button>
+                  </div>
                 </section>
 
                 {showProfileForm && (
@@ -400,8 +474,57 @@ export default function OwnerDashboard({ user, onLogout }) {
                         {assignMessage}
                       </p>
                     )}
+
+                    <div className="invite-box">
+                      <button
+                        type="button"
+                        className="btn btn-small btn-secondary"
+                        onClick={handleCreateInvite}
+                        disabled={inviteCreating}
+                      >
+                        {inviteCreating
+                          ? "Generating..."
+                          : "Generate Invite Link"}
+                      </button>
+
+                      {inviteError && (
+                        <p className="error" role="alert">
+                          {inviteError}
+                        </p>
+                      )}
+
+                      {inviteLink && (
+                        <div className="invite-link-row">
+                          <input
+                            type="text"
+                            readOnly
+                            value={inviteLink}
+                            aria-label="Helper invite link"
+                            onFocus={(event) => event.target.select()}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-small"
+                            onClick={handleCopyInvite}
+                          >
+                            {inviteCopied ? "Copied!" : "Copy link"}
+                          </button>
+                        </div>
+                      )}
+
+                      <p className="muted small">
+                        Single-use invite link that expires in 48 hours.
+                      </p>
+                    </div>
                   </section>
                 </div>
+
+                <AdherenceSummary
+                  parentId={selectedParent._id}
+                  refreshKey={`${dashboard?.counts?.completed ?? 0}-${
+                    dashboard?.counts?.missed ?? 0
+                  }`}
+                />
 
                 <section className="card">
                   <h3>Add task</h3>
@@ -443,6 +566,44 @@ export default function OwnerDashboard({ user, onLogout }) {
                           required
                         />
                       </label>
+
+                      {taskType === "medicine" && (
+                        <>
+                          <label className="field" htmlFor="task-pill-count">
+                            Pill count <span className="muted">(optional)</span>
+                            <input
+                              id="task-pill-count"
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={taskPillCount}
+                              onChange={(event) =>
+                                setTaskPillCount(event.target.value)
+                              }
+                              disabled={creatingTask}
+                            />
+                          </label>
+
+                          <label
+                            className="field"
+                            htmlFor="task-refill-threshold"
+                          >
+                            Refill threshold{" "}
+                            <span className="muted">(optional)</span>
+                            <input
+                              id="task-refill-threshold"
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={taskRefillThreshold}
+                              onChange={(event) =>
+                                setTaskRefillThreshold(event.target.value)
+                              }
+                              disabled={creatingTask}
+                            />
+                          </label>
+                        </>
+                      )}
                     </div>
 
                     <div className="task-form-footer">

@@ -7,9 +7,9 @@
 | Phase 1: Reliability & Security Hardening | 100% | ██████████ | 4/4 |
 | Phase 2: Essential CRUD & Usability | 100% | ██████████ | 6/6 |
 | Phase 3: Better Scheduling & Timezones | 100% | ██████████ | 4/4 |
-| Phase 4: Proactive Alerts & Standout Features | 0% | ░░░░░░░░░░ | 0/5 |
+| Phase 4: Proactive Alerts & Standout Features | 100% | ██████████ | 5/5 |
 | Phase 5: Auth Upgrade | 0% | ░░░░░░░░░░ | 0/2 |
-| **Overall** | **67%** | **███████░░░** | **14/21** |
+| **Overall** | **90%** | **█████████░** | **19/21** |
 
 ---
 
@@ -34,11 +34,11 @@
 - [x] **Verify**: Add unit tests for repeat rollover and snooze logic.
 
 ## Phase 4: Proactive Alerts & Standout Features
-- [ ] **Adherence summary chart**: Add a 7-day / 30-day completion rate view using a lightweight chart (e.g., Recharts).
-- [ ] **Printable doctor-visit summary**: Add a clean print/PDF view combining missed meds, upcoming appointments, and recent care notes.
-- [ ] **Scheduled missed-task alerts**: Add a cron job (`node-cron` or Render Cron Job) sending email/notification reminders for overdue tasks.
-- [ ] **Medication refill tracker**: Add optional `pillCount` and `refillThreshold` fields on medicine tasks with a low-stock badge.
-- [ ] **Helper invite links**: Let owners generate a time-limited invite token so new helpers can register and auto-link in one step.
+- [x] **Adherence summary chart**: Add a 7-day / 30-day completion rate view using a lightweight chart (e.g., Recharts).
+- [x] **Printable doctor-visit summary**: Add a clean print/PDF view combining missed meds, upcoming appointments, and recent care notes.
+- [x] **Scheduled missed-task alerts**: Add a cron job (`node-cron` or Render Cron Job) sending email/notification reminders for overdue tasks.
+- [x] **Medication refill tracker**: Add optional `pillCount` and `refillThreshold` fields on medicine tasks with a low-stock badge.
+- [x] **Helper invite links**: Let owners generate a time-limited invite token so new helpers can register and auto-link in one step.
 
 ## Phase 5: Auth Upgrade (Last — Touches Client + Server Together)
 - [ ] **HttpOnly cookie auth + refresh token**: Migrate JWT storage away from `localStorage`, configure CORS `credentials: true` on Express and `fetch` credentials on the client, and re-verify on Render (cross-site cookie settings matter if frontend and backend stay on different subdomains).

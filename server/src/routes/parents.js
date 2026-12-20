@@ -1,6 +1,7 @@
 import express from "express";
 import mongoose from "mongoose";
 import { z } from "zod";
+import HelperInvite from "../models/HelperInvite.js";
 import Parent from "../models/Parent.js";
 import User from "../models/User.js";
 import { validate } from "../middleware/validate.js";
@@ -35,6 +36,12 @@ const createParentSchema = z.object({
 const addHelperSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email()),
 });
+
+const createInviteSchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email()).optional(),
+});
+
+const INVITE_TTL_MS = 48 * 60 * 60 * 1000;
 
 const emergencyContactSchema = z.object({
   name: z.string().trim().min(1),
@@ -112,6 +119,23 @@ router.patch(
       .populate("helperIds", USER_FIELDS);
 
     res.json(parent);
+  }
+);
+
+router.post(
+  "/:parentId/invites",
+  authorizeParent,
+  requireOwner,
+  validate(createInviteSchema),
+  async (req, res) => {
+    const invite = await HelperInvite.create({
+      parentId: req.parent._id,
+      email: req.body.email,
+      createdBy: req.user.id,
+      expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+    });
+
+    res.status(201).json(invite);
   }
 );
 

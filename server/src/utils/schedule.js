@@ -73,6 +73,17 @@ function zonedWallTimeToUtc(
   return new Date(candidate);
 }
 
+export function getDateKeyInTimeZone(date, timeZone = "UTC") {
+  const source = date instanceof Date ? date : new Date(date);
+  const safeTimeZone =
+    timeZone && isValidTimeZone(timeZone) ? timeZone : "UTC";
+  const parts = getZonedParts(source, safeTimeZone);
+
+  return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(
+    parts.day
+  ).padStart(2, "0")}`;
+}
+
 export function nextDailyDueAt(dueAt, timeZone = "UTC") {
   const source = dueAt instanceof Date ? dueAt : new Date(dueAt);
   const safeTimeZone =

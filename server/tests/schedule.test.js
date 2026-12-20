@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { isValidTimeZone, nextDailyDueAt } from "../src/utils/schedule.js";
+import {
+  getDateKeyInTimeZone,
+  isValidTimeZone,
+  nextDailyDueAt,
+} from "../src/utils/schedule.js";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -39,6 +43,15 @@ describe("schedule helpers", () => {
 
     expect(next.toISOString()).toBe("2026-03-08T14:00:00.000Z");
     expect(explicitUtc.toISOString()).toBe("2026-03-08T14:00:00.000Z");
+  });
+
+  it("computes calendar date keys in the requested timezone", () => {
+    const instant = new Date("2026-03-07T20:00:00.000Z");
+    expect(getDateKeyInTimeZone(instant, "UTC")).toBe("2026-03-07");
+    expect(getDateKeyInTimeZone(instant, "Asia/Kolkata")).toBe("2026-03-08");
+    expect(getDateKeyInTimeZone(instant, "America/Los_Angeles")).toBe(
+      "2026-03-07"
+    );
   });
 
   it("keeps local wall-clock time across the spring-forward DST transition", () => {
