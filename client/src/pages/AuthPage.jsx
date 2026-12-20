@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { login, register, TOKEN_KEY, USER_KEY } from "../api/client";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { login, register, TOKEN_KEY } from "../api/client";
 
 export default function AuthPage({ onAuth, initialError = "" }) {
   const navigate = useNavigate();
@@ -52,9 +52,8 @@ export default function AuthPage({ onAuth, initialError = "" }) {
           ? await register({ name: name.trim(), email: email.trim(), password, role })
           : await login({ email: email.trim(), password });
 
-      localStorage.setItem(TOKEN_KEY, data.token);
-      localStorage.setItem(USER_KEY, JSON.stringify(data.user));
-      onAuth(data.user);
+      localStorage.removeItem(TOKEN_KEY);
+      onAuth(data.user, { emailVerified: data.emailVerified });
       navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err.message);
@@ -129,6 +128,12 @@ export default function AuthPage({ onAuth, initialError = "" }) {
               required
             />
           </label>
+
+          {mode === "login" && (
+            <div className="auth-links">
+              <Link to="/forgot-password">Forgot password?</Link>
+            </div>
+          )}
 
           {mode === "register" && (
             <label className="field" htmlFor="auth-role">

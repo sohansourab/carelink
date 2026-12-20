@@ -7,7 +7,7 @@ import NotesTimeline from "../components/NotesTimeline";
 import TaskBuckets from "../components/TaskBuckets";
 import { useParentData } from "../hooks/useParentData";
 
-export default function HelperDashboard({ user, onLogout }) {
+export default function HelperDashboard({ user, onLogout, emailVerified = true }) {
   const [parents, setParents] = useState([]);
   const [parentsLoading, setParentsLoading] = useState(true);
   const [parentsError, setParentsError] = useState("");
@@ -60,7 +60,11 @@ export default function HelperDashboard({ user, onLogout }) {
 
   return (
     <div className="app-shell">
-      <DashboardHeader user={user} onLogout={onLogout} />
+      <DashboardHeader
+        user={user}
+        onLogout={onLogout}
+        emailVerified={emailVerified}
+      />
 
       <div className="dashboard">
         {parentsLoading ? (

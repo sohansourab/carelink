@@ -8,8 +8,8 @@
 | Phase 2: Essential CRUD & Usability | 100% | ██████████ | 6/6 |
 | Phase 3: Better Scheduling & Timezones | 100% | ██████████ | 4/4 |
 | Phase 4: Proactive Alerts & Standout Features | 100% | ██████████ | 5/5 |
-| Phase 5: Auth Upgrade | 0% | ░░░░░░░░░░ | 0/2 |
-| **Overall** | **90%** | **█████████░** | **19/21** |
+| Phase 5: Auth Upgrade | 100% | ██████████ | 2/2 |
+| **Overall** | **100%** | **██████████** | **21/21** |
 
 ---
 
@@ -41,8 +41,8 @@
 - [x] **Helper invite links**: Let owners generate a time-limited invite token so new helpers can register and auto-link in one step.
 
 ## Phase 5: Auth Upgrade (Last — Touches Client + Server Together)
-- [ ] **HttpOnly cookie auth + refresh token**: Migrate JWT storage away from `localStorage`, configure CORS `credentials: true` on Express and `fetch` credentials on the client, and re-verify on Render (cross-site cookie settings matter if frontend and backend stay on different subdomains).
-- [ ] **Password reset & email verification** (optional): Wire up transactional email (e.g., Resend).
+- [x] **HttpOnly cookie auth + refresh token**: Migrate JWT storage away from `localStorage`, configure CORS `credentials: true` on Express and `fetch` credentials on the client, and re-verify on Render (cross-site cookie settings matter if frontend and backend stay on different subdomains).
+- [x] **Password reset & email verification** (optional): Wire up transactional email (e.g., Resend).
 
 ---
 

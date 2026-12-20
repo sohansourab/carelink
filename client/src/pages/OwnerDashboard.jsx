@@ -15,7 +15,7 @@ import ParentProfileForm from "../components/ParentProfileForm";
 import TaskBuckets from "../components/TaskBuckets";
 import { useParentData } from "../hooks/useParentData";
 
-export default function OwnerDashboard({ user, onLogout }) {
+export default function OwnerDashboard({ user, onLogout, emailVerified = true }) {
   const [parents, setParents] = useState([]);
   const [parentsLoading, setParentsLoading] = useState(true);
   const [parentsError, setParentsError] = useState("");
@@ -279,7 +279,11 @@ export default function OwnerDashboard({ user, onLogout }) {
 
   return (
     <div className="app-shell">
-      <DashboardHeader user={user} onLogout={onLogout} />
+      <DashboardHeader
+        user={user}
+        onLogout={onLogout}
+        emailVerified={emailVerified}
+      />
 
       <div className="dashboard">
         <div className="dashboard-body">

@@ -5,34 +5,103 @@ const BASE_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000/api"
 ).replace(/\/$/, "");
 
-export async function apiFetch(path, options = {}) {
-  const token = localStorage.getItem(TOKEN_KEY);
+const NO_REFRESH_PATHS = new Set([
+  "/auth/login",
+  "/auth/register",
+  "/auth/refresh",
+  "/auth/logout",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+  "/auth/verify-email",
+  "/auth/resend-verification",
+]);
+
+async function readJson(res) {
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+function buildError(res, data) {
+  const details = Array.isArray(data?.details) ? data.details : [];
+  const detailText = details
+    .map((detail) => detail.message)
+    .filter(Boolean)
+    .join("; ");
+  const message = data?.error || `Request failed (${res.status})`;
+
+  const error = new Error(detailText ? `${message}: ${detailText}` : message);
+  error.status = res.status;
+  error.details = details;
+  return error;
+}
+
+async function refreshSession() {
+  const res = await fetch(`${BASE_URL}/auth/refresh`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+  });
+  const data = await readJson(res);
+
+  if (!res.ok) {
+    throw buildError(res, data);
+  }
+
+  return data;
+}
+
+export async function apiFetch(path, options = {}, retryOnUnauthorized = true) {
   const headers = {
     "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {}),
   };
 
-  const res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
+  const res = await fetch(`${BASE_URL}${path}`, {
+    ...options,
+    headers,
+    credentials: "include",
+  });
 
-  let data = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
-  }
+  const data = await readJson(res);
 
   if (!res.ok) {
-    const details = Array.isArray(data?.details) ? data.details : [];
-    const detailText = details
-      .map((detail) => detail.message)
-      .filter(Boolean)
-      .join("; ");
-    const message = data?.error || `Request failed (${res.status})`;
+    const error = buildError(res, data);
+    const route = path.split("?")[0];
 
-    const error = new Error(detailText ? `${message}: ${detailText}` : message);
-    error.status = res.status;
-    error.details = details;
+    if (
+      res.status === 401 &&
+      retryOnUnauthorized &&
+      !NO_REFRESH_PATHS.has(route)
+    ) {
+      try {
+        await refreshSession();
+        return apiFetch(path, options, false);
+      } catch {
+        // Keep the original 401 error if refreshing is not possible.
+        if (typeof window !== "undefined") {
+          localStorage.removeItem(TOKEN_KEY);
+          localStorage.removeItem(USER_KEY);
+          const currentPathname = window.location.pathname;
+          const publicPaths = new Set([
+            "/",
+            "/login",
+            "/forgot-password",
+            "/reset-password",
+            "/verify-email",
+          ]);
+          if (!publicPaths.has(currentPathname)) {
+            const currentUrl = `${currentPathname}${window.location.search}`;
+            window.location.assign(
+              `/login?redirect=${encodeURIComponent(currentUrl)}`
+            );
+          }
+        }
+      }
+    }
+
     throw error;
   }
 
@@ -45,7 +114,33 @@ export const register = (data) =>
 export const login = (data) =>
   apiFetch("/auth/login", { method: "POST", body: JSON.stringify(data) });
 
+export const logout = () => apiFetch("/auth/logout", { method: "POST" });
+
 export const getMe = () => apiFetch("/auth/me");
+
+export const forgotPassword = (email) =>
+  apiFetch("/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+
+export const resetPassword = (token, password) =>
+  apiFetch("/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ token, password }),
+  });
+
+export const verifyEmail = (token) =>
+  apiFetch("/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+
+export const resendVerification = (email) =>
+  apiFetch("/auth/resend-verification", {
+    method: "POST",
+    body: JSON.stringify(email ? { email } : {}),
+  });
 
 export const listParents = () => apiFetch("/parents");
 

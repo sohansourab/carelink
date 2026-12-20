@@ -1,36 +1,38 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { getMe, TOKEN_KEY, USER_KEY } from "./api/client";
+import { getMe, logout, TOKEN_KEY, USER_KEY } from "./api/client";
 import DoctorSummary from "./components/DoctorSummary";
 import AuthPage from "./pages/AuthPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import HelperDashboard from "./pages/HelperDashboard";
 import InviteAcceptPage from "./pages/InviteAcceptPage";
 import LandingPage from "./pages/LandingPage";
 import OwnerDashboard from "./pages/OwnerDashboard";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
+import VerifyEmailPage from "./pages/VerifyEmailPage";
 
 export default function App() {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(() =>
-    Boolean(localStorage.getItem(TOKEN_KEY))
-  );
+  const [emailVerified, setEmailVerified] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [sessionError, setSessionError] = useState("");
 
   useEffect(() => {
-    const token = localStorage.getItem(TOKEN_KEY);
-    if (!token) return;
-
+    localStorage.removeItem(TOKEN_KEY);
     let active = true;
+
     getMe()
-      .then(({ user: currentUser }) => {
+      .then(({ user: currentUser, emailVerified: verified }) => {
         if (!active) return;
         setUser(currentUser);
-        localStorage.setItem(USER_KEY, JSON.stringify(currentUser));
+        setEmailVerified(verified !== false);
       })
       .catch((err) => {
         if (!active) return;
         if (err.status === 401) {
           localStorage.removeItem(TOKEN_KEY);
           localStorage.removeItem(USER_KEY);
+          setUser(null);
         } else {
           setSessionError(`Could not restore your session: ${err.message}`);
         }
@@ -44,16 +46,24 @@ export default function App() {
     };
   }, []);
 
-  function handleAuth(currentUser) {
+  function handleAuth(currentUser, meta = {}) {
     setSessionError("");
     setUser(currentUser);
+    setEmailVerified(meta.emailVerified !== false);
   }
 
-  function handleLogout() {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-    setSessionError("");
-    setUser(null);
+  async function handleLogout() {
+    try {
+      await logout();
+    } catch {
+      // Clear the local session even if the logout request fails.
+    } finally {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      setSessionError("");
+      setUser(null);
+      setEmailVerified(true);
+    }
   }
 
   if (loading) {
@@ -73,6 +83,12 @@ export default function App() {
             )
           }
         />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route
+          path="/verify-email"
+          element={<VerifyEmailPage user={user} />}
+        />
         <Route
           path="/invite/:token"
           element={<InviteAcceptPage user={user} />}
@@ -86,9 +102,17 @@ export default function App() {
           element={
             user ? (
               user.role === "owner" ? (
-                <OwnerDashboard user={user} onLogout={handleLogout} />
+                <OwnerDashboard
+                  user={user}
+                  onLogout={handleLogout}
+                  emailVerified={emailVerified}
+                />
               ) : (
-                <HelperDashboard user={user} onLogout={handleLogout} />
+                <HelperDashboard
+                  user={user}
+                  onLogout={handleLogout}
+                  emailVerified={emailVerified}
+                />
               )
             ) : (
               <LandingPage />

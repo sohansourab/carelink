@@ -248,6 +248,42 @@ textarea {
   margin: 0;
 }
 
+.auth-links {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -0.35rem;
+  font-size: 0.84rem;
+}
+
+.auth-links a,
+.auth-footer a {
+  color: var(--primary-dark);
+  font-weight: 600;
+}
+
+.auth-footer {
+  margin: 1rem 0 0;
+  text-align: center;
+}
+
+.verify-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1e40af;
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+.verify-notice-result {
+  font-weight: 600;
+}
+
 .field {
   display: grid;
   gap: 0.3rem;
