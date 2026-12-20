@@ -11,12 +11,18 @@ import { errorHandler } from "./middleware/errorHandler.js";
 
 const app = express();
 
-const allowedOrigins = (
-  process.env.CLIENT_ORIGIN || "http://localhost:5173"
-)
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+function normalizeOrigin(origin) {
+  return origin.trim().replace(/\/+$/, "");
+}
+
+const allowedOrigins = [
+  ...new Set(
+    (process.env.CLIENT_ORIGIN || "http://localhost:5173")
+      .split(",")
+      .map(normalizeOrigin)
+      .filter(Boolean)
+  ),
+];
 
 app.use(
   cors({

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { resetPassword } from "../api/client";
+import PasswordInput from "../components/PasswordInput";
 
 export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -60,31 +61,31 @@ export default function ResetPasswordPage() {
               </p>
             )}
 
-            <label className="field" htmlFor="reset-password">
-              New password
-              <input
+            <div className="field">
+              <label htmlFor="reset-password">New password</label>
+              <PasswordInput
                 id="reset-password"
-                type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 minLength={6}
                 disabled={submitting}
                 required
+                autoComplete="new-password"
               />
-            </label>
+            </div>
 
-            <label className="field" htmlFor="reset-confirm">
-              Confirm password
-              <input
+            <div className="field">
+              <label htmlFor="reset-confirm">Confirm password</label>
+              <PasswordInput
                 id="reset-confirm"
-                type="password"
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
                 minLength={6}
                 disabled={submitting}
                 required
+                autoComplete="new-password"
               />
-            </label>
+            </div>
 
             {error && (
               <p className="error" role="alert">
